@@ -34,3 +34,7 @@ next-env.d.ts
 
 # local voice recordings for testing (personal audio, never committed)
 test-audio/
+
+# impeccable design scratch (mock sketches and screenshots)
+.impeccable/mocks/
+.impeccable/review/

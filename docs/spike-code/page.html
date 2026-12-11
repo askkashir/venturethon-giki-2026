@@ -1,0 +1,28 @@
+<!doctype html><meta charset=utf-8><body>
+<script type=importmap>{"imports":{"onnxruntime-common":"/node_modules/@huggingface/transformers/node_modules/onnxruntime-common/dist/esm/index.js","onnxruntime-web/webgpu":"/node_modules/@huggingface/transformers/node_modules/onnxruntime-web/dist/ort.webgpu.bundle.min.mjs","onnxruntime-web":"/node_modules/@huggingface/transformers/node_modules/onnxruntime-web/dist/ort.webgpu.bundle.min.mjs"}}</script>
+<script type=module>
+const P=new URLSearchParams(location.search); const model=P.get('model'); const threads=+(P.get('threads')||0);
+let clips=await (await fetch('/clips.json')).json(); if(P.get('only')) clips=clips.filter(c=>P.get('only').split(',').includes(c.id));
+async function load(f){const ab=await (await fetch(f)).arrayBuffer();const c=new OfflineAudioContext(1,1,16000);const b=await c.decodeAudioData(ab);return b.getChannelData(0).slice();}
+let run, tLoad0=performance.now(), res=[];
+if(model==='shruti'){
+  const ort=await import('/node_modules/onnxruntime-web/dist/ort.min.mjs');
+  ort.env.wasm.wasmPaths='/node_modules/onnxruntime-web/dist/'; if(threads) ort.env.wasm.numThreads=threads;
+  const {createShruti}=await import('/node_modules/shruti-onnx/index.mjs');
+  const asr=await createShruti({ort,language:'urdu',baseUrl:'/models/shruti-ur'+(P.get('variant')||'')+'/'});
+  run=async a=>(await asr.transcribe(a)).text;
+}else{
+  const T=await import('/node_modules/@huggingface/transformers/dist/transformers.web.js');
+  T.env.allowRemoteModels=false; T.env.allowLocalModels=true; T.env.localModelPath='/models/'; T.env.useBrowserCache=false;
+  T.env.backends.onnx.wasm.wasmPaths='/node_modules/@huggingface/transformers/node_modules/onnxruntime-web/dist/';
+  if(threads) T.env.backends.onnx.wasm.numThreads=threads;
+  const pipe=await T.pipeline('automatic-speech-recognition','onnx-community/whisper-'+model,{dtype:'int8',device:'wasm'});
+  run=async a=>(await pipe(a,{language:'urdu',task:'transcribe'})).text;
+}
+const loadMs=performance.now()-tLoad0;
+const warm=await load('/clips/s00.wav'); await run(warm);  // warm-up, not counted
+const warmDone=performance.now();
+for(const c of clips){const a=await load(c.file);const t=performance.now();let text;try{text=await run(a);}catch(e){text='ERR '+e}
+ res.push({id:c.id,sec:a.length/16000,ms:performance.now()-t,text});}
+window.RESULT={model,threads,loadMs,hw:navigator.hardwareConcurrency,coi:crossOriginIsolated,heap:performance.memory?.usedJSHeapSize,res};
+</script>
