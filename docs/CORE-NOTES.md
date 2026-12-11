@@ -74,3 +74,31 @@ One walkthrough using typed commands or mic transcripts:
 4. `suit ka stock kitna hai` → 7. `aaj kitna munafa hua` reports missing purchase costs unless a priced purchase was recorded.
 
 The POS answers cover specified commands for sales, purchases, expenses, credit, selling prices, stock, money in/out, gross profit and distinct recorded customer names. Existing data migrates in place. Demo entries never affect real stock or POS reports. Use one consistent stock unit per product. Gross profit uses historical purchase costs. Returns, discounts and richer customer analytics are outside this increment. Live shop audio and the combined Claude UI still need a browser or phone walkthrough.
+
+## Handoff to Claude — Codex usage limit nearly reached
+
+Raja reports Codex is very near its usage limit and requests a graceful stop. Claude should take over the remaining heavy implementation, integration and QA. When Raja says Codex's limit has reset, Codex should fetch the latest branches, read this handoff and Claude's subsequent notes, and resume from Claude's latest state.
+
+### Verified state
+
+- The working POS implementation is pushed to origin/core at 3c5aaef.
+- All 123 tests passed and the production static build passed.
+- The command parser, session confirmation flow, IndexedDB catalog, atomic stock and ledger updates, read-only reports and optional local Urdu playback are implemented.
+- Existing shared types and original module signatures are preserved.
+- The UI integration contract and walkthrough are in the preceding section.
+
+### Claude's next work
+
+1. Merge origin/core into main. Latest main observed here was b9a8a73.
+2. Wire microphone transcripts and typed commands to one persistent createPosSession instance. Render each reply kind, preserve the existing editable entry card, reset stale drafts and support yes/no confirmation.
+3. Surface store errors without losing the user's draft. Use full ledger history for profit calculations.
+4. Verify the whole flow in the actual UI and offline. Set a price, add stock, sell using that price, confirm, query stock, and query profit with and without known purchase costs. Verify cancel and duplicate-confirm behavior.
+5. Complete speech accuracy testing. The requested ten sentences at three synthetic speeds remains unfinished. Earlier live microphone simulations produced variable recognition. Do not quote an accuracy count for an unrun matrix.
+6. Keep visible replies available when there is no installed local Urdu voice. Optional playback requires a local Urdu voice. Use consistent inventory units per product.
+7. Update the submission and showcase claims to match measured behavior. Physical phone and live shop audio testing remain pending.
+
+### Resume information
+
+The authenticated checkout used by Codex is /Users/hashir/Downloads/Hackathon/venturethon-giki-2026-upstream on core. The original ZIP-based checkout is separate. No new dependencies were added for the POS increment. Temporary browser scripts are under /tmp/venturethon-browser, and synthetic clips are under /tmp/venturethon-clips. These temporary artifacts are outside Git.
+
+Before handing work back after the limit reset, record current commits, remaining failures, measurement results and the next concrete task in this document or a handoff document. Raja will tell Codex when to resume.
