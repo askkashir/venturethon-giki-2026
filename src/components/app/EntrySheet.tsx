@@ -2,6 +2,7 @@
 import { matchItem, parseWithCatalog } from "@/lib/catalog-match";
 import type { Product } from "@/lib/store";
 import { useEffect, useId, useRef, useState } from "react";
+import { parsePosIntent } from "@/lib/pos/intent";
 import { t, type Lang, type StringKey } from "@/content/strings";
 import { ENTRY_TYPES, type Entry, type EntryType, type NewEntry, type ParseResult } from "@/lib/types";
 import { Sheet } from "./Sheet";
@@ -57,6 +58,9 @@ const toNumber = (s: string) => {
  * One sheet for three jobs: confirm what was heard, type an entry, or edit a saved one.
  * Never guesses money: Save stays off until there is a type and an amount.
  */
+const COMMAND_KINDS = new Set(["set_price", "adjust_stock", "query"]);
+const isShopCommand = (text: string) => COMMAND_KINDS.has(parsePosIntent(text).kind);
+
 export function EntrySheet({
   mode,
   lang,
@@ -108,6 +112,12 @@ export function EntrySheet({
   const onType = (value: string) => {
     setText(value);
     if (!value.trim()) {
+      setFields({ ...EMPTY, ...prefill });
+      setMissing([]);
+      return;
+    }
+    // A shop command ("black carpet ki price 1200 kar do") is not a sale: leave the form empty and offer "Send".
+    if (onCommand && isShopCommand(value)) {
       setFields({ ...EMPTY, ...prefill });
       setMissing([]);
       return;
@@ -304,7 +314,7 @@ export function EntrySheet({
               {lang === "en" && saveError ? ` ${saveError}` : ""}
             </p>
           )}
-          {onCommand && text.trim() && (!fields.type || !fields.total) && (
+          {onCommand && text.trim() && (isShopCommand(text) || !fields.type || !fields.total) && (
             <button
               type="button"
               onClick={() => onCommand(text.trim())}
