@@ -2,24 +2,23 @@
 
 Short status for whoever picks this up next. Rules: `AGENTS.md`. Product: `docs/SPEC.md`.
 
-_Last updated: 12 Dec 2026, ~01:40 PKT_
+_Last updated: 12 Dec 2026, 02:55 PKT (Codex hit its usage limit; Claude owns everything until it resumes)_
 
-## Done
-- Idea chosen: **Bolta Khata**, a fully offline voice ledger (spec in `docs/SPEC.md`).
-- Next.js 16 static-export scaffold, design token placeholders, Urdu font, RTL shell.
-- Contracts: `src/lib/types.ts` and working stubs for parser, store, ledger, speech, device
-  meter, samples, offline. UI can be built against them today.
-- Two-agent setup: Claude on `main` (UI), Codex on `core` (everything in `src/lib`).
-  Brief: `docs/CODEX.md`.
+## Done (all on `main`, tests 123 pass, production build passes)
+- Parser, store, ledger, real Urdu speech model, offline service worker, device meter (Codex, merged).
+- App `/app`: Today, Entries, Report, type-instead, samples, demo week, clear data, ur/en + RTL.
+- Offline shop commands (price, stock, "how much stock", profit) via `createPosSession()`:
+  reply card with Yes/Cancel; a sale above stock shows "Insufficient stock" on the confirm card.
+- Amounts above 1 crore are refused on the confirm card.
 
-## In progress
-- Claude: design system and `/app` Today screen on the stubs.
-- Codex: C1 parser + tests.
-- Speech model test (`docs/spike-offline-speech.md`): provisional pick Shruti Urdu; report
-  being finished.
+## Outstanding
+- C5 speech accuracy (was Codex's): fast reading gave a blank amount; test with real mic.
+- Live mic and spoken "haan/nahi" not tested by hand. Optional read-aloud only works if the
+  device has an Urdu voice.
+- Production-build offline test by Claude not done (Codex verified earlier).
+- Showcase `/` paused (ask Raja). Doc placeholders, SUBMISSION text, video.
+- Deploy only at the very end with Raja's yes.
 
-## Next (sync points, PKT)
-- 02:30 merge `core`: real parser. 03:10: storage + speech. 03:45: offline. Freeze 04:45.
-
-## Open decisions (Raja)
-- Name "Bolta Khata" (repo rename later). One real shopkeeper for the pitch.
+## For Codex when it resumes
+`git merge origin/main` into `core`, read `docs/CODEX-PROMPT-2.md` part C5 (speech accuracy),
+touch only `src/lib/**` (not `types.ts`), `public/sw.js`, `tests/**`, `docs/CORE-NOTES.md`.
