@@ -1,6 +1,6 @@
 import { t, type Lang, type StringKey } from "@/content/strings";
 
-export type Tab = "today" | "entries" | "report";
+export type Tab = "today" | "entries" | "products" | "report";
 
 const TABS: { id: Tab; key: StringKey; icon: React.ReactNode }[] = [
   {
@@ -14,6 +14,11 @@ const TABS: { id: Tab; key: StringKey; icon: React.ReactNode }[] = [
     icon: <path d="M6 3.5h12v17H6zM9 8h6M9 12h6M9 16h4" />,
   },
   {
+    id: "products",
+    key: "tabProducts",
+    icon: <path d="M4 8l8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8" />,
+  },
+  {
     id: "report",
     key: "tabReport",
     icon: <path d="M5 20V10M10 20V4M15 20v-7M20 20v-4" />,
@@ -23,7 +28,7 @@ const TABS: { id: Tab; key: StringKey; icon: React.ReactNode }[] = [
 /** Three places, always in the same spot. Icon plus label, never an icon alone. */
 export function NavTabs({ tab, lang, onChange }: { tab: Tab; lang: Lang; onChange: (t: Tab) => void }) {
   return (
-    <nav aria-label="Bolta Khata" className="mx-3 grid grid-cols-3 gap-1 rounded-full bg-surface p-1">
+    <nav aria-label="Bolta Khata" className="mx-3 grid grid-cols-4 gap-1 rounded-full bg-surface p-1">
       {TABS.map((item) => {
         const on = tab === item.id;
         return (

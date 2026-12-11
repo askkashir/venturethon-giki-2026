@@ -14,6 +14,10 @@ import { ReplyCard } from "@/components/app/ReplyCard";
 import { useLang } from "@/hooks/useLang";
 import { useOnline } from "@/hooks/useOnline";
 import { useEntries, startOfDay } from "@/hooks/useEntries";
+import { useProducts } from "@/hooks/useProducts";
+import { ProductsView } from "@/components/app/ProductsView";
+import { DEMO_PRODUCTS, parseWithCatalog } from "@/lib/catalog-match";
+import { listProducts, setProductPrice, setProductStock } from "@/lib/store";
 import { useSpeak } from "@/hooks/useSpeak";
 import { summarizeDay, weekReport } from "@/lib/ledger";
 import { parseUtterance } from "@/lib/parser";
@@ -44,6 +48,7 @@ export default function AppScreen() {
 
   // One live list for everything; each screen takes the slice it needs.
   const all = useEntries(0);
+  const products = useProducts();
   const today = useMemo(() => (all ? all.filter((e) => e.createdAt >= startOfDay()) : null), [all]);
   // Pass the full ledger: earlier purchases are the cost history behind today's profit.
   const summary = useMemo(() => summarizeDay(all ?? []), [all]);
@@ -80,12 +85,22 @@ export default function AppScreen() {
       // Ordinary entries are saved from the editable card, never by a stray "haan".
       pos.current!.reset();
       setReply(null);
-      setSheet({ kind: "entry", mode: "confirm", parse: answer.entry, source: answer.source });
+      // A catalog product named in the sentence ("black carpet", "4 liter box") wins over the parser's guess.
+      const entry = parseWithCatalog(text, await listProducts().catch(() => []));
+      setSheet({ kind: "entry", mode: "confirm", parse: entry, source: answer.source });
       return;
     }
     setSheet(null);
     setReply(answer);
     speakPosResponse(answer.message[langRef.current], langRef.current);
+  }, []);
+
+  const addDemoProducts = useCallback(async () => {
+    for (const p of DEMO_PRODUCTS) {
+      await setProductPrice(p.item, p.price);
+      await setProductStock(p.item, p.stock);
+    }
+    setToast({ id: Date.now(), key: "demoProductsAdded" });
   }, []);
 
   const closeReply = () => {
@@ -156,6 +171,7 @@ export default function AppScreen() {
       {tab === "entries" && (
         <EntriesView lang={lang} entries={all} onSelect={(entry) => setSheet({ kind: "entry", mode: "edit", entry, source: entry.source })} />
       )}
+      {tab === "products" && <ProductsView lang={lang} products={products} onAddDemo={addDemoProducts} />}
       {tab === "report" && (
         <ReportView lang={lang} report={report} model={speak.model} onPaidBack={paidBack} onClear={() => setSheet({ kind: "clear" })} />
       )}
@@ -201,6 +217,7 @@ export default function AppScreen() {
           onSave={save}
           onClose={() => setSheet(null)}
           saveError={saveError}
+          products={products}
           onCommand={sheet.mode === "type" ? (text) => void confirmText(text, "typed") : undefined}
           onAgain={sheet.mode === "confirm" ? () => setSheet(null) : undefined}
           onDelete={

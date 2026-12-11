@@ -1,7 +1,8 @@
 "use client";
+import { matchItem, parseWithCatalog } from "@/lib/catalog-match";
+import type { Product } from "@/lib/store";
 import { useEffect, useId, useRef, useState } from "react";
 import { t, type Lang, type StringKey } from "@/content/strings";
-import { parseUtterance } from "@/lib/parser";
 import { ENTRY_TYPES, type Entry, type EntryType, type NewEntry, type ParseResult } from "@/lib/types";
 import { Sheet } from "./Sheet";
 
@@ -67,6 +68,7 @@ export function EntrySheet({
   onDelete,
   onAgain,
   saveError,
+  products,
   onCommand,
   onClose,
 }: {
@@ -81,6 +83,7 @@ export function EntrySheet({
   onAgain?: () => void;
   /** Store refused the save (e.g. more sold than in stock); shown on the card. */
   saveError?: string | null;
+  products?: Product[] | null;
   /** Type mode: send text that is not a ledger entry to the shop-command layer. */
   onCommand?: (text: string) => void;
   onClose: () => void;
@@ -109,7 +112,7 @@ export function EntrySheet({
       setMissing([]);
       return;
     }
-    const p = parseUtterance(value);
+    const p = parseWithCatalog(value, products);
     setFields({ ...fromParse(p), ...(prefill ?? {}), ...pickFilled(fromParse(p)) });
     setMissing(p.missing);
   };
@@ -117,6 +120,16 @@ export function EntrySheet({
   const set = (patch: Partial<Fields>) => setFields((f) => ({ ...f, ...patch }));
   const total = toNumber(fields.total);
   const qty = toNumber(fields.qty);
+  // Live stock check for catalog products: what is on the shelf and what is left after this entry.
+  const product = products && fields.item.trim() ? matchItem(fields.item, products) : null;
+  const stockLine =
+    product && product.stockKnown !== false
+      ? (() => {
+          const change = fields.type === "sale" ? -(qty ?? 0) : fields.type === "purchase" ? (qty ?? 0) : 0;
+          const after = change === 0 ? null : product.stock + change;
+          return { name: product.item, now: product.stock, after, short: after != null && after < 0 };
+        })()
+      : null;
   const canSave = fields.type !== null && total !== null;
 
   const save = () => {
@@ -273,6 +286,13 @@ export function EntrySheet({
         </div>
 
         <div className="flex flex-col gap-2.5 pt-1">
+          {stockLine && (
+            <p className={`rounded-xl px-3 py-2 text-sm ${stockLine.short ? "bg-out-wash text-out" : "bg-surface text-muted"}`} role="status">
+              <span className="font-semibold capitalize">{stockLine.name}</span> · {t("inStock", lang)} {stockLine.now}
+              {stockLine.after != null && ` → ${t("afterSale", lang)} ${stockLine.after}`}
+              {stockLine.short && ` · ${t("notEnoughStock", lang)}`}
+            </p>
+          )}
           {saveError !== null && saveError !== undefined && (
             <p className="text-sm font-medium text-out" role="alert" lang={lang}>
               {t("saveFailed", lang)}

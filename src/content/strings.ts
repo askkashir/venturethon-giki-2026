@@ -17,6 +17,7 @@ export const strings = {
   tabToday: { ur: "آج", en: "Today" },
   tabEntries: { ur: "کھاتہ", en: "Entries" },
   tabReport: { ur: "حساب", en: "Report" },
+  tabProducts: { ur: "مال", en: "Products" },
 
   // Speaking
   holdHint: { ur: "بولتے وقت بٹن دبائے رکھیں", en: "Keep holding while you speak" },
@@ -110,6 +111,14 @@ export const strings = {
   posAnswerHint: { ur: "بول کر جواب دیں، یا لکھ کر بھیجیں", en: "Answer by speaking, or type it and send" },
   sendCommand: { ur: "سوال یا حکم بھیجیں", en: "Send as a question or command" },
   commandHint: { ur: "مثلاً: سوٹ کی قیمت پندرہ سو کر دو", en: "e.g. suit ki qeemat pandrah sau kar do" },
+  noProducts: { ur: "ابھی کوئی مال درج نہیں", en: "No products yet" },
+  addDemoProducts: { ur: "نمونے کا مال شامل کریں", en: "Add demo products" },
+  demoProductsAdded: { ur: "نمونے کا مال شامل ہو گیا", en: "Demo products added" },
+  inStock: { ur: "اسٹاک", en: "In stock" },
+  afterSale: { ur: "بعد میں", en: "After this" },
+  notEnoughStock: { ur: "اسٹاک کم ہے", en: "Not enough stock" },
+  each: { ur: "فی عدد", en: "each" },
+  productHint: { ur: "مثلاً کہیں: گاہک نے black carpet ایک ہزار میں لی", en: "Say: customer bought black carpet for 1000" },
   saveFailed: { ur: "محفوظ نہیں ہو سکا۔", en: "Could not save." },
 
   // Entry types
