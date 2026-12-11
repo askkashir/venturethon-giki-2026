@@ -22,7 +22,7 @@ end of the week they cannot say how much they earned.
 
 ### Value (tested or estimated)
 - **Tested (laptop, speech test, Chrome on an 8-core Apple-silicon Mac):**
-  - The model is 32 MB.
+  - The model is 32 MB; with the speech engine the one-time download is 47 MB.
   - About 0.20 s to turn a 2.6 s clip into text.
   - With the CPU slowed 6 times, about 1.7 s for the same clip.
   - Numbers were heard right in 10 of 12 shop sentences. These were spoken by a computer voice,
@@ -48,8 +48,8 @@ Nothing leaves the device. There is no server, no account and no API key. A "Cle
 button wipes the ledger on shared phones.
 
 ### Cost per use
-Rs 0. The phone does the work. There is a one-time download of about 32 MB for the model
-(plus onnxruntime-web wasm files, size not measured).
+Rs 0. The phone does the work. There is a one-time download of about 47 MB for the voice
+(a 32 MB model plus 15 MB of onnxruntime-web wasm).
 
 ### Built with
 Next.js, TypeScript, Tailwind CSS, `onnxruntime-web`, the Shruti Urdu model (Apache-2.0),

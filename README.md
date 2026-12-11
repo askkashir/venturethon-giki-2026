@@ -37,7 +37,7 @@ crochet or stitched suits from home. Many keep no written records, or note only 
 - **Connectivity:** the speech model runs on the phone, so a sale can be recorded with no
   internet after the first load.
 - **Affordability:** a web page. No install, no sign-up, no subscription. After the one-time
-  model download (about 32 MB) each entry costs Rs 0.
+  voice download (about 47 MB: 32 MB model plus 15 MB speech engine) each entry costs Rs 0.
 - **Digital literacy:** one big button, then one card with "Theek hai" or "Dobara".
 
 ## Try it
@@ -89,7 +89,7 @@ npm run build    # static export into out/
 ## What we measured, and what we did not
 From our speech test ([docs/spike-offline-speech.md](docs/spike-offline-speech.md)), run on an
 8-core Apple-silicon Mac in Chrome:
-- Model download: 32 MB (onnxruntime-web adds its own wasm files; that total was not measured).
+- Voice download: 47 MB in total (32 MB model, 15 MB onnxruntime-web wasm), measured by Codex.
 - Speed: about 0.20 s for a 2.6 s clip. With the CPU slowed 6 times, about 1.7 s for the same
   clip. First load at 6 times slowed took 53 s.
 - Accuracy: numbers were heard right in 10 of 12 shop sentences.

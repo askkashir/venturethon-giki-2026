@@ -66,8 +66,8 @@ Changing the contract needs a note in `docs/CORE-NOTES.md` and Raja's approval. 
 - The service worker caches the app shell, fonts, samples, the model files and the wasm files.
   It uses cache-first, with a versioned cache name. Old caches are deleted on activate.
 - The model and wasm files are served from our own origin, not a CDN, so they can be cached.
-- The first visit needs internet (app files plus the model, about 32 MB, plus wasm files whose
-  size we did not measure). After that, the app opens and records entries with no network.
+- The first visit needs internet (app files plus the voice files, about 47 MB: a 32 MB model
+  and 15 MB of onnxruntime-web wasm). After that, the app opens and records entries with no network.
 - Offline is a normal state in the UI, not an error.
 - Fallbacks: if the mic or model fails, "Type instead" works. If nothing else works, "Try a
   sample" works.
