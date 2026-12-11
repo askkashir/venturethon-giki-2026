@@ -8,5 +8,5 @@ interface Options {
 }
 
 export function createShruti(options: Options): Promise<{
-  transcribe(audio: Float32Array): Promise<{ text: string }>;
+  transcribe(audio: Float32Array, options?: { language: string }): Promise<{ text: string }>;
 }>;

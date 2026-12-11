@@ -6,6 +6,6 @@ export type SpeechRequest =
 
 export type SpeechResponse =
   | { id: number; kind: "state"; state: ModelLoadState }
-  | { id: number; kind: "loaded" }
+  | { id: number; kind: "loaded"; bytes: number }
   | { id: number; kind: "transcribed"; result: TranscribeResult }
   | { id: number; kind: "error"; message: string };

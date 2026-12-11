@@ -10,6 +10,7 @@ ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(navigator.hardware
 ort.env.wasm.wasmPaths = { mjs: `${wasmBase}.mjs`, wasm: `${wasmBase}.wasm` };
 ort.env.wasm.proxy = false;
 
+let downloadedBytes = 0;
 let model: Awaited<ReturnType<typeof createShruti>> | undefined;
 
 async function download(url: string, onBytes: (bytes: number) => void): Promise<Response> {
@@ -33,6 +34,7 @@ async function load(report: (state: ModelLoadState) => void): Promise<void> {
   let loaded = 0;
   const onBytes = (bytes: number) => {
     loaded += bytes;
+    downloadedBytes = loaded;
     if (loaded >= modelBytes) report({ status: "loading" });
     else report({ status: "downloading", loadedMB: loaded / 1_000_000, totalMB: modelBytes / 1_000_000 });
   };
@@ -52,13 +54,13 @@ self.addEventListener("message", ({ data }: MessageEvent<SpeechRequest>) => {
     try {
       if (data.kind === "load") {
         await load((state) => send({ id, kind: "state", state }));
-        send({ id, kind: "loaded" });
+        send({ id, kind: "loaded", bytes: downloadedBytes });
         return;
       }
 
       if (!model) throw new Error("The speech model is still loading.");
       const started = performance.now();
-      const { text } = await model.transcribe(data.audio);
+      const { text } = await model.transcribe(data.audio, { language: "urdu" });
       send({ id, kind: "transcribed", result: { text, ms: performance.now() - started } });
     } catch (error) {
       send({ id, kind: "error", message: error instanceof Error ? error.message : String(error) });

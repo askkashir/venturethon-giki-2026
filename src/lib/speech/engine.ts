@@ -1,4 +1,5 @@
-import { recordTiming } from "../device-meter";
+import { recordModel, recordTiming } from "../device-meter";
+import { registerServiceWorker } from "../offline";
 import type { ModelLoadState, TranscribeResult } from "../types";
 import type { SpeechRequest, SpeechResponse } from "./protocol";
 
@@ -69,8 +70,10 @@ export function loadModel(): Promise<void> {
   loading ??= (async () => {
     setState({ status: "downloading", loadedMB: 0, totalMB: null });
     try {
+      await registerServiceWorker();
       const result = await request({ id: ++nextId, kind: "load" });
       if (result.kind !== "loaded") throw new Error("The speech model did not load.");
+      recordModel("Shruti Urdu", result.bytes);
       setState({ status: "ready" });
     } catch (error) {
       resetWorker(error instanceof Error ? error : new Error(String(error)));
