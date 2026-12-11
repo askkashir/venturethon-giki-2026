@@ -32,21 +32,23 @@ const no = new Set([
 const priceWords = wordsFrom("price prices qeemat qimat keemat kimmat rate قیمت دام ریٹ");
 const stockWords = wordsFrom("stock inventory stok اسٹاک سٹاک ذخیرہ");
 const profitWords = wordsFrom("profit profits munafa munaafa nafa منافع نفع فائدہ");
-const salesWords = wordsFrom("sale sales revenue farokht farookht فروخت سیل");
+const salesWords = wordsFrom("sale sales revenue farokht farookht bikri bikree bikray فروخت سیل بکری");
 const saleVerbs = wordsFrom("becha beche bechi bechein becheen sold بیچا بیچے بیچی بیچیں");
 const creditWords = wordsFrom("credit udhaar udhar debt dues ادھار بقایا قرض");
 const expenseWords = wordsFrom("expenses expense kharcha kharch خرچ خرچہ اخراجات");
 const purchaseWords = wordsFrom("purchases purchase kharid khareed khareeda kharida خرید خریداری خریدا");
 const customerWords = wordsFrom("customers customer grahak gahak گاہک گاہکوں صارف صارفین");
 
-const questions = wordsFrom("what how which when tell show check report kitna kitni kitnay kitne batao bataen bataiye dikhao dikhaen بتاؤ بتائیں بتاو دکھاؤ دکھائیں کتنا کتنی کتنے کون");
+const questions = wordsFrom("what how which when tell show check report kitna kitni kitnay kitne batao bataen bataiye dikhao dikhaen بتاؤ بتائیں بتاو دکھاؤ دکھائیں کتنا کتنی کتنے کون کیا کس kya kis kaun");
 const priceActions = wordsFrom("set put update change make fix increase decrease raise lower reduce kar karo kardo kardain badal badlo badlein barhao badhao barha badha ghata ghatao kam lagao مقرر تبدیل بدل بدلو بڑھاؤ بڑھا گھٹا گھٹاؤ کم لگاؤ کر کرو کریں کردو کردیں");
-const stockAdd = wordsFrom("add increase restock receive aaye aye aayi ai pohanche pohnche barhao badhao barha badha jama شامل اضافہ بڑھاؤ بڑھا آئے آۓ آئی آئے آئی پہنچے جمع");
+const stockAdd = wordsFrom("add increase restock receive mazeed مزید aagaye aagae آگئے آگئی aaye aye aayi ai pohanche pohnche barhao badhao barha badha jama شامل اضافہ بڑھاؤ بڑھا آئے آۓ آئی آئے آئی پہنچے جمع");
 const stockRemove = wordsFrom("remove decrease reduce subtract kam ghata ghatao ghatayo کم گھٹا گھٹاؤ نکالو نکال");
 const stockSet = wordsFrom("set update make kar karo kardo kardain rakho مقرر کر کرو کریں کردو کردیں رکھو");
 const relativePrice = wordsFrom("increase decrease raise lower reduce barhao badhao barha badha ghata ghatao بڑھاؤ بڑھا گھٹاؤ گھٹا کم");
 const targetPrice = wordsFrom("to tak تک");
-const negations = wordsFrom("no not mat dont never nahi nahin naheen مت نہیں نہ");
+const negations = wordsFrom("no not dont never nahi nahin naheen مت نہیں نہ");
+// "mat" is a negation only before a verb: "red mat" is a product.
+const matNegation = /(?:^| )mat (?:kar|karo|kardo|karna|do|dena|de|dein|bhejo|badlo|badal|badlein|badhao|barhao|ghatao|hatao|nikalo|lagao|rakho)(?: |$)/;
 const currency = wordsFrom("rupee rupees rs pkr rupay rupaye rupye روپے روپیہ روپیے روپئے");
 const dozens = wordsFrom("darjan dozen dozens درجن");
 const quantityUnits = wordsFrom("piece pieces pc pcs unit units kilo kg kilogram meter metre gaz litre liter عدد پیس کلو کلوگرام میٹر گز لیٹر");
@@ -63,6 +65,8 @@ const has = (words: string[], set: ReadonlySet<string>) => words.some((word) => 
 function tokenize(text: string): string[] {
   const normalized = normalizeWord(text).replace(/−/g, "-").replace(/\bdon['’]t\b/g, "dont");
   return (normalized
+    // "aa gaye" / "آ گئے" = "arrived": join so it reads as one stock word.
+    .replace(/(?:^| )(?:aa|a|آ) (?:gaye|gae|gai|gayi|گئے|گئی)(?= |$)/g, " aagaye")
     .replace(/(?<=\d)[,،٬](?=\d{2,3}(?:\D|$))/g, "")
     .match(/[\p{L}\p{M}]+|[-+]?\d+(?:\.\d+)?/gu) ?? [])
     .map((word) => word.replace(/^\+(?=\d)/, ""));
@@ -151,6 +155,7 @@ const reportMetrics: [PosQueryMetric, ReadonlySet<string>][] = [
 const moneyWords = wordsFrom("money cash paisa paisay paise payment payments amount رقم پیسے پیسہ");
 const moneyIn = wordsFrom("in received inflow aaya aya aaye وصول آیا آئے");
 const moneyOut = wordsFrom("out paid outflow gaya gaye spent گیا گئے");
+const ranking = wordsFrom("zyada zyaada ziada sabse best most top kam kamm زیادہ سب سے");
 const creditFiller = wordsFrom("balance owed owe owes due outstanding remaining person par pe baqi بقیہ باقی");
 
 function query(words: string[], spans: NumberSpan[]): Intent {
@@ -160,6 +165,8 @@ function query(words: string[], spans: NumberSpan[]): Intent {
       return { kind: "unsupported", missing: ["command"] };
     }
   }
+  // "most sold", "which is low": lists we do not answer by voice; the Report page shows them.
+  if (has(words, ranking)) return { kind: "unsupported", missing: ["command"] };
   const hasMoney = has(words, moneyWords);
   const metric: PosQueryMetric | undefined = hasMoney && has(words, moneyIn) ? "money_in"
     : hasMoney && has(words, moneyOut) ? "money_out"
@@ -179,7 +186,7 @@ function parse(text: string): Intent {
   const phrase = words.join(" ");
   if (yes.has(phrase)) return { kind: "confirm" };
   if (no.has(phrase)) return { kind: "cancel" };
-  if (has(words, negations) || /(?:^| )(?:na (?:karo|karna)|نہ (?:کرو|کرنا))(?: |$)/.test(phrase)) {
+  if (has(words, negations) || matNegation.test(phrase) || /(?:^| )(?:na (?:karo|karna)|نہ (?:کرو|کرنا))(?: |$)/.test(phrase)) {
     return { kind: "unsupported", missing: ["command"] };
   }
 

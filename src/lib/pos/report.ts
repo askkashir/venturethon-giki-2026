@@ -1,5 +1,5 @@
 import { costMap, creditBalances, summarizePeriod } from "../ledger";
-import { normalizeLedgerItem } from "../parser";
+import { canonicalParty, normalizeLedgerItem } from "../parser";
 import { getProduct, listEntries, listProducts } from "../store";
 import type { Entry } from "../types";
 import type { PosIntent } from "./intent";
@@ -23,7 +23,8 @@ function startOfPeriod(period: PosQuery["period"]): number {
   return start.getTime();
 }
 
-function creditAnswer(entries: Entry[], party: string | null): PosMessage {
+function creditAnswer(entries: Entry[], spokenParty: string | null): PosMessage {
+  const party = spokenParty && canonicalParty(spokenParty);
   const realCredit = entries.filter(({ type }) => type === "credit_given" || type === "credit_received");
   if (party) {
     const matches = realCredit.filter((entry) => entry.party && nameKey(entry.party) === nameKey(party));

@@ -4,7 +4,7 @@ Short status for whoever picks this up next. Rules: `AGENTS.md`. Product: `docs/
 
 _Last updated: 12 Dec 2026, 03:50 PKT (Codex hit its usage limit; Claude owns everything until it resumes)_
 
-## Done (all on `main`, tests 148 pass, production build passes)
+## Done (all on `main`, tests 163 pass, production build passes)
 - Parser, store, ledger, real Urdu speech model, offline service worker, device meter (Codex, merged).
 - App `/app`: Today, Entries, Report, type-instead, samples, demo week, clear data, ur/en + RTL.
 - Offline shop commands (price, stock, "how much stock", profit) via `createPosSession()`:
@@ -13,6 +13,10 @@ _Last updated: 12 Dec 2026, 03:50 PKT (Codex hit its usage limit; Claude owns ev
   "kala carpet" to "black carpet"; unknown Urdu names are refused, no duplicates); "5 red mat 600" =
   5 × 600 when 600 is the product price, else 600 is the total; products carry a cost price so profit
   is known; the Products tab adds and edits products (price, cost, stock, restock).
+- Voice phrase coverage (04:00) is locked by `tests/voice-phrases.test.ts` (Urdu script and Roman): sale, purchase,
+  price, stock set, restock ("aur aa gaye"), stock/price/sales/profit/expense/credit questions, expenses, credit.
+  Fixed: Roman "red mat" was read as the negation "mat" and refused; "اور آ گئے" saved a sale; ranking questions
+  ("what sold most") saved a junk sale, they are now refused and the Report page shows best sellers.
 - The small offline LLM test scored 0/10 (see `docs/POS-PLAN.md`): it is NOT in the app. The "agent" is the
   rule-based command layer. Do not claim an LLM anywhere.
 - Amounts above 1 crore are refused on the confirm card.

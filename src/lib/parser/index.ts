@@ -34,6 +34,12 @@ const itemAliases: Array<[string, string[]]> = [
 ];
 const partyAliases = new Map([["احمد", "Ahmed"], ["ahmed", "Ahmed"], ["ahmad", "Ahmed"], ["علی", "Ali"], ["ali", "Ali"]]);
 
+/** Maps a spoken name (Urdu script or Roman) to the name stored in the ledger. */
+export function canonicalParty(text: string): string {
+  const name = normalizeWord(text).trim();
+  return partyAliases.get(name) ?? text.trim();
+}
+
 const canonicalItems = new Map(itemAliases.flatMap(([item, aliases]) =>
   aliases.map((alias) => [normalizeWord(alias), item] as const)));
 
