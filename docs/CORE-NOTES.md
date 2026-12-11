@@ -105,3 +105,8 @@ Before handing work back after the limit reset, record current commits, remainin
 
 ## Speech accuracy (Claude, 03:00 PKT)
 Codex ran out of usage before C5. Done: the observed mishearing "تین سو بے جے …" (suit becha) is now repaired in `parseUtterance` (`HEARD_REPAIRS`) and tested; a lone fragment like `سکے` still returns `missing`. NOT done: the 10 sentences x 3 speeds matrix. No accuracy count exists, so none may be quoted in the README or Devpost.
+
+## 03:40 — cost price (Claude, Codex was out of limit)
+- `Product.cost?: number | null` and `setProductCost(item, cost)` added in `store.ts`.
+- `ledger.ts`: `summarizeDay`, `weekReport`, `summarizePeriod` take an optional last argument `costs` (`costMap(products)`). A purchase on record still wins; the product cost is the fallback, so profit is not "unknown" for products with a cost.
+- Product names in voice commands are now mapped to the English catalog product (`src/lib/pos/index.ts` `resolveProducts`).

@@ -11,8 +11,15 @@ function addProfit(sum: number | null, amount: number | null): number | null {
   return amount === null ? sum : (sum ?? 0) + amount;
 }
 
-function saleProfits(entries: Entry[]): Map<Entry, number> {
-  const purchases = new Map<string, number>();
+/** Cost of one, by lower-case product name: the shop's own cost price, used until a purchase is on record. */
+export type CostMap = ReadonlyMap<string, number>;
+
+export function costMap(products: { item: string; cost?: number | null }[]): CostMap {
+  return new Map(products.flatMap((p) => (p.cost != null ? [[p.item.trim().toLowerCase(), p.cost] as const] : [])));
+}
+
+function saleProfits(entries: Entry[], costs?: CostMap): Map<Entry, number> {
+  const purchases = new Map<string, number>(costs ?? []);
   const profits = new Map<Entry, number>();
   // At equal timestamps, a purchase has not occurred before a sale.
   const chronological = [...entries].sort((a, b) =>
@@ -39,9 +46,9 @@ function accumulate(summary: Omit<DaySummary, "date">, entry: Entry, profit: num
   summary.entryCount++;
 }
 
-export function summarizeDay(entries: Entry[], date: Date = new Date()): DaySummary {
+export function summarizeDay(entries: Entry[], date: Date = new Date(), costs?: CostMap): DaySummary {
   const key = dayKey(date);
-  const profits = saleProfits(entries);
+  const profits = saleProfits(entries, costs);
   const summary = { date: key, ...emptySummary() };
   for (const entry of entries) {
     if (dayKey(new Date(entry.createdAt)) === key) accumulate(summary, entry, profits.get(entry) ?? null);
@@ -49,7 +56,7 @@ export function summarizeDay(entries: Entry[], date: Date = new Date()): DaySumm
   return summary;
 }
 
-export function weekReport(entries: Entry[], endDate: Date = new Date()): WeekReport {
+export function weekReport(entries: Entry[], endDate: Date = new Date(), costs?: CostMap): WeekReport {
   const days = Array.from({ length: 7 }, (_, index) => {
     const date = new Date(endDate);
     date.setDate(date.getDate() - (6 - index));
@@ -58,7 +65,7 @@ export function weekReport(entries: Entry[], endDate: Date = new Date()): WeekRe
   const byDay = new Map(days.map((day) => [day.date, day]));
   const total = emptySummary();
   const items = new Map<string, ItemProfit>();
-  const profits = saleProfits(entries);
+  const profits = saleProfits(entries, costs);
   const afterWeek = new Date(endDate);
   afterWeek.setHours(24, 0, 0, 0);
 
@@ -101,8 +108,8 @@ export function creditBalances(entries: Entry[]): CreditBalance[] {
 }
 
 /** Summarizes a date range without discarding earlier purchase costs. */
-export function summarizePeriod(entries: Entry[], from: number, to: number) {
-  const profits = saleProfits(entries);
+export function summarizePeriod(entries: Entry[], from: number, to: number, costs?: CostMap) {
+  const profits = saleProfits(entries, costs);
   const summary = emptySummary();
   let sales = 0;
   let expenses = 0;

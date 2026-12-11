@@ -17,9 +17,9 @@ import { useEntries, startOfDay } from "@/hooks/useEntries";
 import { useProducts } from "@/hooks/useProducts";
 import { ProductsView } from "@/components/app/ProductsView";
 import { DEMO_PRODUCTS, parseWithCatalog } from "@/lib/catalog-match";
-import { listProducts, setProductPrice, setProductStock } from "@/lib/store";
+import { listProducts, setProductCost, setProductPrice, setProductStock } from "@/lib/store";
 import { useSpeak } from "@/hooks/useSpeak";
-import { summarizeDay, weekReport } from "@/lib/ledger";
+import { costMap, summarizeDay, weekReport } from "@/lib/ledger";
 import { parseUtterance } from "@/lib/parser";
 import { createPosSession, type PosReply } from "@/lib/pos";
 import { speakPosResponse, stopPosSpeech } from "@/lib/pos/voice-output";
@@ -51,8 +51,8 @@ export default function AppScreen() {
   const products = useProducts();
   const today = useMemo(() => (all ? all.filter((e) => e.createdAt >= startOfDay()) : null), [all]);
   // Pass the full ledger: earlier purchases are the cost history behind today's profit.
-  const summary = useMemo(() => summarizeDay(all ?? []), [all]);
-  const report = useMemo(() => (all ? weekReport(all) : null), [all]);
+  const summary = useMemo(() => summarizeDay(all ?? [], new Date(), costMap(products ?? [])), [all, products]);
+  const report = useMemo(() => (all ? weekReport(all, new Date(), costMap(products ?? [])) : null), [all, products]);
 
   // Tick once a second while a stamp is showing, so it goes away on time.
   const [now, setNow] = useState(() => Date.now());
@@ -99,9 +99,19 @@ export default function AppScreen() {
     for (const p of DEMO_PRODUCTS) {
       await setProductPrice(p.item, p.price);
       await setProductStock(p.item, p.stock);
+      await setProductCost(p.item, p.cost);
     }
     setToast({ id: Date.now(), key: "demoProductsAdded" });
   }, []);
+
+  // Shelves seeded before cost prices existed get the demo costs, so profit is not "unknown".
+  useEffect(() => {
+    if (!products) return;
+    for (const p of products) {
+      const demo = DEMO_PRODUCTS.find((d) => d.item === p.item);
+      if (demo && p.cost == null) void setProductCost(p.item, demo.cost);
+    }
+  }, [products]);
 
   // First visit: start with the demo shelf so a judge can sell "black carpet" at once.
   useEffect(() => {

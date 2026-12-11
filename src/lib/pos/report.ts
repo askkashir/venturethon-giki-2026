@@ -1,6 +1,6 @@
-import { creditBalances, summarizePeriod } from "../ledger";
+import { costMap, creditBalances, summarizePeriod } from "../ledger";
 import { normalizeLedgerItem } from "../parser";
-import { getProduct, listEntries } from "../store";
+import { getProduct, listEntries, listProducts } from "../store";
 import type { Entry } from "../types";
 import type { PosIntent } from "./intent";
 
@@ -57,7 +57,7 @@ export async function answerQuery(query: PosQuery): Promise<PosMessage> {
   const matching = item
     ? entries.filter((entry) => entry.item && normalizeLedgerItem(entry.item) === item)
     : entries;
-  const summary = summarizePeriod(matching, from, Infinity);
+  const summary = summarizePeriod(matching, from, Infinity, costMap(await listProducts()));
   const windowEn = { today: "Today", week: "This week", all: "All time" }[query.period];
   const windowUr = { today: "آج", week: "اس ہفتے", all: "اب تک" }[query.period];
   if (query.metric === "customers") {

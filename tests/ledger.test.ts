@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { creditBalances, summarizeDay, weekReport } from "../src/lib/ledger";
+import { costMap, creditBalances, summarizeDay, weekReport } from "../src/lib/ledger";
 import type { Entry } from "../src/lib/types";
 
 const day = (date: number) => new Date(2026, 11, date, 12);
@@ -64,5 +64,13 @@ describe("ledger", () => {
       { party: "Ali", owed: 400, lastAt: day(7).getTime() },
       { party: "Ahmed", owed: 300, lastAt: day(12).getTime() },
     ]);
+  });
+});
+
+describe("cost price fallback", () => {
+  it("uses the product cost for profit when no purchase is on record", () => {
+    const sale = { id: "1", type: "sale", item: "red mat", qty: 5, unit: null, unitPrice: 600, total: 3000, party: null, heardText: "", source: "voice", createdAt: Date.now() } as never;
+    expect(summarizeDay([sale], new Date()).profit).toBeNull();
+    expect(summarizeDay([sale], new Date(), costMap([{ item: "red mat", cost: 380 }])).profit).toBe(1100);
   });
 });

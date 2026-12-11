@@ -178,11 +178,11 @@ export function matchItem(item: string, products: Product[]): Product | null {
   return products.find((p) => p.item.toLowerCase() === key) ?? findProductIn(item, products);
 }
 
-export const DEMO_PRODUCTS: { item: string; price: number; stock: number }[] = [
-  { item: "black carpet", price: 1000, stock: 25 },
-  { item: "black box", price: 350, stock: 40 },
-  { item: "4 liter box", price: 450, stock: 30 },
-  { item: "steel bottle", price: 800, stock: 12 },
-  { item: "red mat", price: 600, stock: 20 },
-  { item: "white bucket", price: 300, stock: 18 },
+export const DEMO_PRODUCTS: { item: string; price: number; cost: number; stock: number }[] = [
+  { item: "black carpet", price: 1000, cost: 650, stock: 25 },
+  { item: "black box", price: 350, cost: 220, stock: 40 },
+  { item: "4 liter box", price: 450, cost: 300, stock: 30 },
+  { item: "steel bottle", price: 800, cost: 520, stock: 12 },
+  { item: "red mat", price: 600, cost: 380, stock: 20 },
+  { item: "white bucket", price: 300, cost: 190, stock: 18 },
 ];

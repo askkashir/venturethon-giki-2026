@@ -6,6 +6,8 @@ export interface Product {
   id: string;
   item: string;
   price: number | null;
+  /** What one costs the shop to buy; used for profit when no purchase is on record. */
+  cost?: number | null;
   stock: number;
   createdAt: number;
   /** False until an actual stock count or purchase is recorded. */
@@ -183,6 +185,18 @@ export async function setProductPrice(item: string, price: number): Promise<Prod
   return writeStock(async (transaction) => {
     const products = transaction.objectStore("products");
     const product = { ...(await products.get(id) ?? emptyProduct(id)), price };
+    await products.put(product);
+    return publicProduct(product);
+  });
+}
+
+export async function setProductCost(item: string, cost: number): Promise<Product> {
+  const id = productId(item);
+  if (!id) throw new Error("Enter a product name.");
+  if (!Number.isSafeInteger(cost) || cost < 0) throw new Error("Enter a valid cost in whole rupees.");
+  return writeStock(async (transaction) => {
+    const products = transaction.objectStore("products");
+    const product = { ...(await products.get(id) ?? emptyProduct(id)), cost };
     await products.put(product);
     return publicProduct(product);
   });
