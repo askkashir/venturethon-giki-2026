@@ -13,3 +13,13 @@
 - C1 covers all ten fixture sentences in Urdu script, Roman Urdu, and digit forms. A missing transaction type or total is returned for the confirmation card.
 - C2 opens an empty IndexedDB ledger. The sample-week dates follow the approved contract, with a test for past, future, and omitted timestamps.
 - Day and week profit include sales with a known earlier purchase cost. Unknown profit stays null when no sale in the period has a known cost.
+
+## C3 speech handoff
+
+- The first mic press starts Shruti Urdu in a dedicated worker. ONNX model and WASM requests stay on the app origin. The worker uses one thread on the static deployment and up to four on a cross-origin-isolated host.
+- Uses bundled `onnxruntime-web` from the existing lockfile and the Apache-2.0 `shruti-onnx` 0.2.0 browser code in `src/lib/speech/vendor`. The local copy uses browser fetch and keeps words as words. No package manifest change is needed.
+- The model recognized all three synthetic demo recordings in the production worker. C4 verifies the complete offline recorder flow.
+
+## Requests to Claude for voice
+
+- In `useSpeak`, releasing while the first permission prompt is open can be ignored because the phase is still preparing. After `startRecording()` resolves, check `holding.current` before switching to listening and immediately stop any abandoned capture.
