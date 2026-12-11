@@ -1,6 +1,7 @@
 import { normalizeLedgerItem } from "../parser";
 import { findNumbers, normalizeWord } from "../parser/numbers";
-import { addEntry, adjustStock, getProduct, setProductPrice, setProductStock } from "../store";
+import { findProductIn, matchItem, parseWithCatalog } from "../catalog-match";
+import { addEntry, adjustStock, getProduct, listProducts, setProductPrice, setProductStock, type Product } from "../store";
 import type { NewEntry, ParseResult } from "../types";
 import { parsePosAmount, parsePosIntent, type PosIntent } from "./intent";
 import { answerQuery, money, say, type PosMessage, type PosQuery } from "./report";
@@ -30,6 +31,44 @@ function clarification(intent: DraftIntent): PosMessage {
     ? say("What is the current stock count?", "اس وقت اسٹاک میں کتنے یونٹ ہیں؟")
     : say("How many units should I add or remove?", "کتنے یونٹ بڑھانے یا کم کرنے ہیں؟");
   return say("Which customer?", "کون سا گاہک؟");
+}
+
+type Resolvable = Exclude<PosIntent, { kind: "confirm" } | { kind: "cancel" }>;
+const hasUrdu = (text: string) => /[؀-ۿ]/.test(text);
+const stockQuestion = /kitn|baaki|baqi|bache|bachay|کتن|باقی|بچے|بچی|بچا/i;
+
+/**
+ * Product names are always stored in English. Map whatever was heard ("بلیک کارپٹ", "kala carpet")
+ * to a catalog product, or say so. Urdu letters that match nothing are never saved as a new product.
+ */
+function resolveProducts(
+  intent: Resolvable, text: string, products: Product[], source: Source,
+): { intent: Resolvable } | { refuse: PosMessage } {
+  if (intent.kind === "unsupported" && stockQuestion.test(text)) {
+    const hit = findProductIn(text, products);
+    if (hit) return { intent: { kind: "query", metric: "stock", period: "all", item: hit.item, party: null, missing: [], heardText: text } };
+  }
+  if (intent.kind === "record_entry") {
+    if (source === "sample" || !products.length) return { intent };
+    const entry = parseWithCatalog(text, products);
+    const found = entry.fields.type === "sale" || entry.fields.type === "purchase";
+    return { intent: found && findProductIn(text, products) ? { ...intent, entry } : intent };
+  }
+  const hasItem = intent.kind === "set_price" || intent.kind === "adjust_stock" ||
+    (intent.kind === "query" && (intent.metric === "price" || intent.metric === "stock" || intent.metric === "sales"));
+  if (!hasItem) return { intent };
+  const item = intent.item;
+  const hit = (item ? matchItem(item, products) : null) ?? findProductIn(text, products);
+  if (hit) {
+    return { intent: { ...intent, item: hit.item, missing: (intent.missing as string[]).filter((m) => m !== "item") } as Resolvable };
+  }
+  if (item && hasUrdu(item)) {
+    return { refuse: say(
+      `I don't have "${item}" in the products. Add it on the Products page with its English name.`,
+      `"${item}" پروڈکٹس میں نہیں ہے۔ اسے پروڈکٹس صفحے پر انگریزی نام سے شامل کریں۔`,
+    ) };
+  }
+  return { intent };
 }
 
 function fillMissing(intent: DraftIntent, text: string): DraftIntent | null {
@@ -141,6 +180,13 @@ export function createPosSession() {
         if (!filled) return { kind: "clarification", message: clarification(previous) };
         intent = filled;
       }
+      const resolved = resolveProducts(intent, text, await listProducts().catch(() => []), source);
+      if ("refuse" in resolved) {
+        pending = null;
+        incomplete = null;
+        return { kind: "answer", message: resolved.refuse };
+      }
+      intent = resolved.intent;
       pending = null;
       incomplete = null;
 

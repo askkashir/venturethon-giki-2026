@@ -18,6 +18,16 @@ const URDU_SOUND: Record<string, string> = {
 /** Urdu words that mean a product word rather than sound like it. */
 const URDU_MEANING: Record<string, string> = {
   قالین: "carpet", ڈبہ: "box", ڈبا: "box", ڈبے: "box", بالٹی: "bucket", بوتل: "bottle", چار: "4",
+  کالا: "black", کالی: "black", کالے: "black", لال: "red", سفید: "white", نیلا: "blue", نیلی: "blue",
+  ہرا: "green", ہری: "green", پیلا: "yellow", پیلی: "yellow", چٹائی: "mat",
+};
+
+/** Roman Urdu words that mean a product word ("kala carpet" is the "black carpet"). */
+const LATIN_MEANING: Record<string, string> = {
+  kala: "black", kali: "black", kaala: "black", laal: "red", lal: "red", safed: "white", safaid: "white",
+  neela: "blue", nila: "blue", hara: "green", hari: "green", peela: "yellow", pila: "yellow",
+  dabba: "box", dabbe: "box", botal: "bottle", balti: "bucket", qaleen: "carpet", kaleen: "carpet",
+  chatai: "mat", chattai: "mat",
 };
 
 /** Spoken forms of digits that appear inside product names ("4 liter box"). */
@@ -47,7 +57,7 @@ function latinKey(word: string): string {
 /** Consonant skeleton of one heard word, in either script; repeated letters collapse. */
 function soundKey(word: string): string {
   const clean = word.replace(/[^\p{L}\p{N}]/gu, "");
-  const meant = URDU_MEANING[clean];
+  const meant = URDU_MEANING[clean] ?? LATIN_MEANING[clean.toLowerCase()];
   if (meant) return soundKey(meant);
   const key = /[؀-ۿ]/.test(clean) ? urduKey(clean) : latinKey(clean);
   return key.replace(/(.)\1+/g, "$1");
@@ -114,6 +124,8 @@ export function findProductIn(text: string, products: Product[]): Product | null
   return findSpan(text.split(/\s+/).filter(Boolean), products)?.product ?? null;
 }
 
+const EACH_WORDS = new Set(["each", "har", "fi", "per", "فی", "ہر"]);
+
 const ENGLISH_NUMBERS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
   twelve: 12, fifteen: 15, twenty: 20, thirty: 30, fifty: 50,
@@ -147,10 +159,14 @@ export function parseWithCatalog(text: string, products: Product[] | null | unde
     !/\b(for|rs|rupees?|rupay|ka|ke|ki)\b|روپے|روپئے|کا|کے|کی/i.test(text);
   const qty = lone ? (again.fields.total as number) : (again.fields.qty ?? 1);
   const priced = named.price != null ? named.price * qty : null;
-  const total = lone ? priced : (again.fields.total ?? priced);
+  // The spoken number is the price of one when it is the catalog price or "each/har/فی" is said.
+  const spoken = lone ? null : again.fields.total;
+  const each = spoken != null && qty > 1 && (spoken === named.price || tokens.some((w) => EACH_WORDS.has(w.toLowerCase())));
+  const total = each ? (spoken as number) * qty : (spoken ?? priced);
+  const unitPrice = each ? (spoken as number) : spoken == null && priced != null ? named.price : again.fields.unitPrice;
   return {
     ...again,
-    fields: { ...again.fields, type, item: named.item, qty, total },
+    fields: { ...again.fields, type, item: named.item, qty, total, unitPrice },
     missing: again.missing.filter((m) => m !== "item" && m !== "type" && !(m === "total" && total != null)),
   };
 }

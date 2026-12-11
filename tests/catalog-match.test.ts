@@ -61,3 +61,14 @@ describe("product names heard in Urdu letters, spelled many ways", () => {
     }
   });
 });
+
+describe("each versus total", () => {
+  it("treats the spoken amount as the price of one when it equals the catalog price", () => {
+    const p = parseWithCatalog("پانچ ریڈ میٹ بیچے چھ سو", catalog).fields;
+    expect(p).toMatchObject({ item: "red mat", qty: 5, total: 3000, unitPrice: 600 });
+  });
+  it("treats a different amount as the total, and 'each' as the price of one", () => {
+    expect(parseWithCatalog("پانچ ریڈ میٹ بیچے ڈھائی ہزار", catalog).fields).toMatchObject({ qty: 5, total: 2500 });
+    expect(parseWithCatalog("5 red mat becha 700 each", catalog).fields).toMatchObject({ qty: 5, total: 3500, unitPrice: 700 });
+  });
+});

@@ -286,8 +286,13 @@ export function EntrySheet({
         </div>
 
         <div className="flex flex-col gap-2.5 pt-1">
+          {qty !== null && qty > 1 && total !== null && (fields.type === "sale" || fields.type === "purchase") && (
+            <p className="rounded-xl bg-surface px-3 py-2 text-sm tabular-nums text-muted" role="status">
+              {qty} × Rs {(total / qty).toLocaleString("en-PK", { maximumFractionDigits: 2 })} = Rs {total.toLocaleString("en-PK")}
+            </p>
+          )}
           {stockLine && (
-            <p className={`rounded-xl px-3 py-2 text-sm ${stockLine.short ? "bg-out-wash text-out" : "bg-surface text-muted"}`} role="status">
+            <p className={`rounded-xl px-3 py-2 text-sm ${stockLine.short ? "border border-out bg-surface font-semibold text-out" : "bg-surface text-muted"}`} role="status">
               <span className="font-semibold capitalize">{stockLine.name}</span> · {t("inStock", lang)} {stockLine.now}
               {stockLine.after != null && ` → ${t("afterSale", lang)} ${stockLine.after}`}
               {stockLine.short && ` · ${t("notEnoughStock", lang)}`}
