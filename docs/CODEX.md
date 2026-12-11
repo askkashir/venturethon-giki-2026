@@ -4,6 +4,31 @@ You are one of two coding agents on a 6-hour hackathon team. Raja directs. Claud
 UI on branch `main`. **You build everything behind the UI on branch `core`.** You have no
 other context than this repo, so read this file fully, then `AGENTS.md`, then `docs/SPEC.md`.
 
+## 0. Status when you start (01:55 PKT, read this first)
+- `main` has: the scaffold, every stub, the speech test report and its code, and the first
+  real UI screen (`/app` Today). `core` has been moved up to the same commit, so you start
+  with all of it. Nothing of yours is merged yet.
+- **Speech is decided: Shruti Urdu** (Apache-2.0, ~32 MB ONNX, `onnxruntime-web`). Measured:
+  10 of 12 shop number words right (Whisper tiny/base: 3-4), ~0.2 s per clip on a laptop,
+  ~1.7 s per clip at 6x CPU throttle, ~53 s first load at 6x throttle. Report:
+  `docs/spike-offline-speech.md`. **Working browser code you can copy:**
+  `docs/spike-code/page.html` (how it loads Shruti and transcribes), explained in
+  `docs/spike-code/README.md`. `shruti-onnx` is not installed yet: `npm install` it (or copy
+  the minimum you need) and say so in the commit body.
+- Shruti writes numbers as **Urdu words** ("پینتالیس سو"), never digits. So C1's Urdu-script
+  number words are on the critical path: without them, voice entries have no amount.
+- Memory risk: the renderer peaked at ~1.8 GB on a Mac. Load the model only when the user
+  first presses the mic (not on page load), in the worker, and release nothing you still need.
+- Threads: a static site cannot be cross-origin isolated by default, so run
+  `onnxruntime-web` with `numThreads = 1` unless `self.crossOriginIsolated` is true.
+- The UI already calls these stubs: `listEntries`, `subscribe`, `addEntry`, `updateEntry`,
+  `deleteEntry`, `clearAll`, `summarizeDay`, `weekReport`, `creditBalances`,
+  `parseUtterance`, `startRecording`, `stopRecording`, `subscribeLevel`, `loadModel`,
+  `getModelState`, `subscribeModelState`, `transcribe`, `SAMPLES`, `loadSampleAudio`,
+  `getDeviceStats`, `registerServiceWorker`. Keep them all.
+- Demo data: when your store replaces the stub, start **empty**. The UI has a "Try a sample"
+  button that adds entries with `source: "sample"` through `addEntry`; you do not seed anything.
+
 ## 1. The product in one minute
 **Bolta Khata** ("the talking ledger"): a web app for small Pakistani shopkeepers and home
 sellers (cloth, crochet, market stalls) who keep no written records. The shopkeeper holds a
@@ -107,10 +132,10 @@ Each chunk: build, `npm test` and `npm run build` pass, commit, push `core`.
   `tests/store.test.ts` using `fake-indexeddb` (installed as a dev dependency).
 
 ### C3 — Speech on the device (by 03:10; the riskiest part)
-- Read `docs/spike-offline-speech.md`: a test already compared models in Chrome. Use its
-  recommended model (provisionally **Shruti Urdu**, Apache-2.0, ~32 MB ONNX, via
-  `onnxruntime-web`; outputs Urdu script, numbers as words). The spike's working browser code
-  is referenced in that report; reuse it.
+- Use **Shruti Urdu** (decided; see section 0). Copy the loading and transcribe pattern from
+  `docs/spike-code/page.html`. Download the model files into `public/models/` with a script
+  (like `docs/spike-code/dl.sh`); if they are under 90 MB, commit them so the deployed site
+  serves them from our own origin.
 - `recorder.ts`: `getUserMedia` mono, resample to 16 kHz Float32Array. On refusal throw an
   Error with `name = "NotAllowedError"`. `subscribeLevel` gives a 0..1 input level ~12x/s.
 - `engine.ts`: runs the model in `speech.worker.ts` (create with
