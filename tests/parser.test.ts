@@ -56,6 +56,8 @@ describe("ledger parser", () => {
   it("recognizes Shruti's suit and dhai spellings", () => {
     expect(parseUtterance("تین سود بیچے پینتالیس سو کے").fields)
       .toMatchObject({ item: "suit", qty: 3, total: 4500 });
+    expect(parseUtterance("تین سود بیچے پینٹالیس سو کے").fields)
+      .toMatchObject({ type: "sale", item: "suit", qty: 3, total: 4500 });
     expect(parseUtterance("احمد کو ادھار دیا دھائی ہزار").fields)
       .toMatchObject({ party: "Ahmed", total: 2500 });
   });
