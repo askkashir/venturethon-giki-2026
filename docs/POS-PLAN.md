@@ -183,3 +183,11 @@ Browser at http://localhost:3000/app, 360×640: sale, purchase (stock up), price
 stock set, "kitne baaki", kala carpet, each vs total, add product, restock, profit on Today, Urdu toggle.
 Then update HANDOFF.md, README, docs/SUBMISSION.md honestly (sound matching, agent tools, LLM only if wired and
 measured). Deploy only with Raja's yes. Shut down the dev server at the end.
+
+## 03:45 — result of the small-LLM test (Qwen2.5-0.5B-Instruct int8, spike.cjs, 10 sentences)
+- Score: **0 / 10** correct tool calls. Speed was fine (about 1.5 s per sentence) but the answers were invented tools
+  and items ("set_sales", "beach ball"). A 0.5B model with a short prompt does not understand Urdu or Roman Urdu shop talk.
+- Decision: **the LLM is NOT wired into the app.** The "agent" is the rule-based command layer
+  (`src/lib/pos`) that maps speech to a fixed set of tools (sale, purchase, price, stock, credit, questions), with one
+  confirm card before any change. Do not claim an LLM in the UI, README or Devpost.
+- If time remains later: try a bigger model (Qwen2.5-1.5B, ~1 GB) or a cloud API behind a "needs internet" toggle.
