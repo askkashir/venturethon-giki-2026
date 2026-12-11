@@ -15,6 +15,11 @@
   --stamp: #5a3ea1; /* stamp-pad violet: the one action colour */
   --stamp-deep: #472f84; /* pressed / recording */
   --stamp-wash: #efebf8; /* violet tint for chips and focus halos */
+  /* Showcase only: the dark "offline" band. */
+  --on-ink: #cfcbc2;
+  --on-ink-faint: #a9a49a;
+  --on-ink-stamp: #c9bdf0;
+  --ink-line: #3a3833;
 }
 
 @theme inline {
@@ -29,6 +34,10 @@
   --color-stamp: var(--stamp);
   --color-stamp-deep: var(--stamp-deep);
   --color-stamp-wash: var(--stamp-wash);
+  --color-on-ink: var(--on-ink);
+  --color-on-ink-faint: var(--on-ink-faint);
+  --color-on-ink-stamp: var(--on-ink-stamp);
+  --color-ink-line: var(--ink-line);
   --font-urdu: var(--font-urdu);
   --font-sans: var(--font-sans);
 }
