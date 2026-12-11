@@ -24,6 +24,14 @@ The browser speech engine, offline storage and POS screens are implemented. The 
 
 Current verification and limitations are in [HANDOFF.md](HANDOFF.md) and [docs/CORE-NOTES.md](docs/CORE-NOTES.md). Physical-phone and real shopkeeper speech testing remain outstanding.
 
+## Screenshots
+| Showcase `/` (desktop) | The app `/app` (phone width) |
+|---|---|
+| ![Showcase page with the sample entry card](docs/screenshots/showcase-desktop.png) | ![Bolta Khata app on a phone-sized screen](docs/screenshots/app-phone.png) |
+
+Captured from the static build with headless Chrome (`docs/screenshots/`). The screenshots show the empty
+Today screen and the showcase; the sample-sentence flow was tested by hand in the browser, not captured.
+
 ## Who it is for
 Small shopkeepers and home sellers in Pakistan: cloth shops, market stalls, women who sell
 crochet or stitched suits from home. Many keep no written records, or note only credit
@@ -61,7 +69,34 @@ crochet or stitched suits from home. Many keep no written records, or note only 
 
 More detail: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Run it locally
+## Install and run (step by step)
+You need Node.js 20 or newer (it includes npm). Check with `node -v`.
+
+1. Get the code:
+   ```bash
+   git clone https://github.com/askkashir/venturethon-giki-2026.git
+   cd venturethon-giki-2026
+   ```
+2. Install the packages (one time, about a minute):
+   ```bash
+   npm install
+   ```
+3. Start the development server and open the app:
+   ```bash
+   npm run dev
+   ```
+   Then open http://localhost:3000/app in Chrome. Press Ctrl+C in the terminal to stop it.
+4. Check that everything passes:
+   ```bash
+   npm test
+   npm run build
+   ```
+   `npm run build` writes the static site to `out/`. Serve that folder with any static file server to test
+   the offline behaviour; the app has no server of its own.
+
+Secrets: the project has no API keys and no `.env` file is needed. `.env*` is never committed.
+
+## Run it locally (short form)
 Needs Node 20 or newer and npm.
 
 ```bash
@@ -72,6 +107,22 @@ npm run build    # static export into out/
 ```
 
 `npm run build` writes plain static files to `out/`. There is no server to run.
+
+## Security and privacy
+A manual, medium-depth security review was done using the guidance of the Cloudflare `security-audit` skill.
+It is not a penetration test. The full report is in [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md).
+
+- **Data stays on the device.** Entries are stored in the browser's IndexedDB. They are plain text on the device,
+  not encrypted; anyone with the unlocked phone can read them. "Clear my data" removes them.
+- **No keys, no server, no sign-in.** Nothing secret ships to the browser.
+- **Amount ceiling:** no single entry or price may exceed Rs 1 crore. The check runs in the store, so typed
+  and spoken entries are both covered (SA-01).
+- **Text and recording limits:** text over 300 characters is refused before parsing, and recordings keep at most
+  30 seconds, so a stuck button cannot freeze the phone (SA-02, SA-05).
+- **Security headers:** `vercel.json` sets a Content-Security-Policy, `nosniff`, no referrer and no framing
+  (SA-03). Limit: `script-src` allows inline scripts because the Next.js static export needs them.
+- **Offline cache is narrow:** only the app shell, the model, the samples and static assets are cached (SA-04).
+- Text from the microphone is shown as text, never as HTML.
 
 ## Tech stack
 | Part | Choice |
