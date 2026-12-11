@@ -102,6 +102,7 @@ export const strings = {
   heard: { ur: "سنا:", en: "Heard:" },
   tapToFix: { ur: "غلط ہو تو چھو کر ٹھیک کریں", en: "Tap any part to fix it" },
   missingAmount: { ur: "کتنے روپے؟", en: "How many rupees?" },
+  amountTooBig: { ur: "یہ رقم ٹھیک نہیں لگتی۔ ایک کروڑ تک لکھیں۔", en: "That amount looks wrong. Up to 1 crore." },
   missingItem: { ur: "کیا چیز؟", en: "What item?" },
 
   // Entry types

@@ -45,9 +45,11 @@ function fromEntry(e: Entry): Fields {
 }
 
 const isCredit = (type: EntryType | null) => type === "credit_given" || type === "credit_received";
+/** One crore: above this a figure is almost surely a mishearing, so Save stays off. */
+const MAX_AMOUNT = 10_000_000;
 const toNumber = (s: string) => {
   const n = Number(s.replace(/[,\s]/g, ""));
-  return Number.isFinite(n) && n > 0 ? n : null;
+  return Number.isFinite(n) && n > 0 && n <= MAX_AMOUNT ? n : null;
 };
 
 /**
@@ -210,6 +212,11 @@ export function EntrySheet({
             dir="ltr"
             lang="en"
           />
+          {fields.total && total === null && (
+            <p className="text-sm font-medium text-out" role="alert">
+              {t("amountTooBig", lang)}
+            </p>
+          )}
         </div>
 
         {isCredit(fields.type) && (
