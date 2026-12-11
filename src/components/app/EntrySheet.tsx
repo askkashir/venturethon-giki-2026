@@ -6,6 +6,7 @@ import { isLedgerStatement } from "@/lib/parser/safety";
 import type { Product } from "@/lib/store";
 import { useEffect, useId, useRef, useState } from "react";
 import { parsePosIntent } from "@/lib/pos/intent";
+import { MAX_TEXT_LENGTH } from "@/lib/parser/safety";
 import { t, type Lang, type StringKey } from "@/content/strings";
 import { ENTRY_TYPES, type Entry, type EntryType, type NewEntry, type ParseResult } from "@/lib/types";
 import { Sheet } from "./Sheet";
@@ -209,6 +210,7 @@ export function EntrySheet({
               id={`${id}-text`}
               ref={textRef}
               rows={2}
+              maxLength={MAX_TEXT_LENGTH}
               value={text}
               onChange={(e) => onType(e.target.value)}
               placeholder={t("typeExample", lang)}

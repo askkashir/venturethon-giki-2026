@@ -6,6 +6,13 @@ const priceWords = new Set("price prices qeemat qimat keemat kimmat rate قیم�
 const stockWords = new Set("stock inventory stok اسٹاک سٹاک ذخیرہ".split(" "));
 const changes = new Set("set put update change make fix kar karo kardo kardain badal badlo badlein barhao badhao ghata ghatao kam لگاؤ مقرر تبدیل بدل بدلو بڑھاؤ بڑھا گھٹا گھٹاؤ کم کر کرو کریں کردو کردیں".split(" "));
 
+/**
+ * Longest sentence the app will read, in characters. A real shop sentence ("teen suit beche paintaalees sau ke")
+ * is under 60. Security review SA-02 (Cloudflare security-audit skill method, medium depth) measured 40 KB of text
+ * taking about 0.4 s on a laptop, so an unbounded box could freeze a low-end phone. The cap is generous, not strict.
+ */
+export const MAX_TEXT_LENGTH = 300;
+
 /** The entry editor must not bypass the command session's question/negation checks. */
 export function isLedgerStatement(text: string): boolean {
   if (/[?؟]/u.test(text)) return false;

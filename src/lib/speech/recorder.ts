@@ -1,10 +1,18 @@
 import { resampleMono } from "./audio";
 
+/**
+ * Longest recording kept, in seconds. A real shop sentence takes under 10 s. Security review SA-05 (Cloudflare
+ * security-audit skill method, medium depth): without a cap, a forgotten mic button grows memory until the tab dies.
+ * Audio past the cap is dropped; the first 30 s are still transcribed.
+ */
+const MAX_RECORDING_SECONDS = 30;
+
 interface Recording {
   context: AudioContext;
   stream: MediaStream;
   node: AudioWorkletNode;
   chunks: Float32Array[];
+  samples: number;
   stopped: Promise<void>;
   resolveStopped: () => void;
   lastLevel: number;
@@ -41,14 +49,17 @@ async function openRecording(): Promise<void> {
     let resolveStopped!: () => void;
     const stopped = new Promise<void>((resolve) => { resolveStopped = resolve; });
     const current: Recording = {
-      context, stream, node, chunks: [], stopped, resolveStopped, lastLevel: 0, failure: null,
+      context, stream, node, chunks: [], samples: 0, stopped, resolveStopped, lastLevel: 0, failure: null,
     };
     node.port.onmessage = ({ data }: MessageEvent<Float32Array | "stopped">) => {
       if (data === "stopped") {
         current.resolveStopped();
         return;
       }
-      current.chunks.push(data);
+      if (current.samples < MAX_RECORDING_SECONDS * context.sampleRate) {
+        current.chunks.push(data);
+        current.samples += data.length;
+      }
       const now = performance.now();
       if (now - current.lastLevel < 80) return;
       let squares = 0;

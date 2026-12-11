@@ -2,6 +2,7 @@ import { normalizeLedgerItem } from "../parser";
 import { findNumbers, normalizeWord } from "../parser/numbers";
 import { findProductIn, matchItem, parseWithCatalog } from "../catalog-match";
 import { MAX_AMOUNT, saleMargin } from "../costing";
+import { MAX_TEXT_LENGTH } from "../parser/safety";
 import { addEntry, adjustStock, getProduct, listProducts, setProductPrice, setProductStock, type Product } from "../store";
 import type { NewEntry, ParseResult } from "../types";
 import { parsePosAmount, parsePosIntent, type PosIntent } from "./intent";
@@ -167,6 +168,10 @@ export function createPosSession() {
 
   async function handle(text: string, source: Source = "voice"): Promise<PosReply> {
     if (busy) return { kind: "error", message: say("One moment, please.", "ذرا انتظار کریں۔") };
+    // Security review SA-02: refuse oversized text before any parsing work starts.
+    if (text.length > MAX_TEXT_LENGTH) {
+      return { kind: "error", message: say("That is too long. Please say or type one short sentence.", "یہ بہت لمبا ہے۔ ایک چھوٹا جملہ بولیں یا لکھیں۔") };
+    }
     busy = true;
     const turn = version;
     const setPending = (next: Pending) => { if (turn === version) pending = next; };
