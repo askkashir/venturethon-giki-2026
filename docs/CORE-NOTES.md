@@ -1,5 +1,13 @@
 # Core notes
 
+## Latest correction — apply percentage and close settings
+
+Raja requested saving the default percentage to change existing selling prices, replacing the previous suggestion-only behavior. `setDefaultMarkupPercent` now atomically saves the setting and reprices every product with a known cost using cost × (1 + percentage/100), rounded to whole rupees. Unknown costs are skipped. If any resulting price exceeds the limit the entire transaction rolls back. Stock, costs and historical sale snapshots are unchanged.
+
+The pricing panel collapses after a successful save and shows Saved in its summary. Saving the same percentage is allowed, including a percentage already saved by the older build. Product edit popups also close after successful saves. Copy in both languages explains bulk price changes.
+
+TypeScript, 264 tests and production build passed. Production mobile-size Chrome verified cost650 +30% updates the carpet from1000 to845 immediately, closes settings, permits reapplying30%, and closes a product popup after saving a custom900 price. Script: `/tmp/venturethon-browser/reprice-ui.mjs`. This paragraph supersedes earlier notes about default markup only suggesting prices.
+
 ## Current — UI takeover completed
 
 Raja explicitly asked Codex to take over the remaining UI while Claude was near its limit. This supersedes the earlier core-only file restriction for this work. The previous UI requests below have now been implemented.
