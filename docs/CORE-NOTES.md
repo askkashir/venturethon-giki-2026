@@ -48,3 +48,29 @@ The Chrome DevTools setting was applied to the page and the table reports observ
 ## GitHub integration
 
 GitHub authentication was restored after the 02:30 PKT sync attempt. The verified C1–C4 changes were applied in order on top of the upstream `core` branch after fast-forwarding it to `main` at `9ebefea`. Use `origin/core` for integration with the UI.
+
+## Voice POS integration for Claude
+
+The existing speech model produces text. The POS layer runs entirely in the browser and gives that text a typed intent. The command session drafts every write and commits it only after a separate yes. The existing ledger editor can still save corrected entries directly.
+
+Use one `createPosSession()` per AppScreen instance from `@/lib/pos`. Pass the mic transcript or typed command to `await session.handle(text, "voice" | "typed" | "sample")`. Use `reply.message[lang]` for visible text on every reply. Render it as text.
+
+| Reply kind | UI action |
+| --- | --- |
+| `entry` | Use `reply.entry` as the existing confirmation sheet's parse result and preserve `reply.source`. Keep the voice draft alive only if the UI still offers voice confirmation of the unchanged original. When editing, saving with the existing button, or dismissing, call `session.reset()` to discard the voice draft. |
+| `confirmation` | Display the proposed catalog change. Confirm and Cancel buttons can call `handle("haan")` and `handle("nahi")`. Accept the same replies through the mic. |
+| `clarification` | Show the question and leave the microphone and typed command available. A new complete command replaces the draft. |
+| `answer` | Display the result for a read-only query like `suit ka stock kitna hai`. |
+| `saved` | Display the result when `haan` commits a pending command. |
+| `error` | Display the store error if an attempted sale exceeds recorded stock. Keep the draft available for retry or cancel. |
+
+Call `stopPosSpeech()` before recording. Use `speakPosResponse(reply.message.ur, "ur")` from `@/lib/pos/voice-output` to read a response aloud where the browser has a matching local voice. Put a Replay button on the card if speech playback needs a tap. Catch store errors when using the existing entry editor and surface the message without losing the draft. In particular, known stock cannot go below zero. For the Today and Report profit calculations, pass the full ledger into `summarizeDay` and `weekReport` so earlier purchases remain available as cost history.
+
+One walkthrough using typed commands or mic transcripts:
+
+1. `suit ki qeemat pandrah sau kar do` → `haan`.
+2. `das suit aur aaye` → `haan`.
+3. `teen suit beche` → `haan`. The confirmation shows three suits and Rs 4,500 using the catalog price.
+4. `suit ka stock kitna hai` → 7. `aaj kitna munafa hua` reports missing purchase costs unless a priced purchase was recorded.
+
+The POS answers cover specified commands for sales, purchases, expenses, credit, selling prices, stock, money in/out, gross profit and distinct recorded customer names. Existing data migrates in place. Demo entries never affect real stock or POS reports. Use one consistent stock unit per product. Gross profit uses historical purchase costs. Returns, discounts and richer customer analytics are outside this increment. Live shop audio and the combined Claude UI still need a browser or phone walkthrough.
