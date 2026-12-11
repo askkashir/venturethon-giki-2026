@@ -86,7 +86,7 @@ Entry shape: `{ id, type, item, qty, unit, unitPrice, total, party, heardText, c
 - No server, no keys, no personal data leaves the phone.
 
 ## 8. Out of scope (cut)
-Accounts, cloud sync, inventory counts, VAT/tax, multiple shops, voice read-back if no
+Accounts, cloud sync, VAT/tax, multiple shops, voice read-back if no
 offline Urdu voice exists on the device, any online AI.
 
 ## 9. Build order (chunks; each: build, test, commit)
@@ -107,3 +107,8 @@ Chunk 5 can run in a parallel session while chunks 3-4 are built, since it touch
 2. With fully offline, Claude is not inside the product (the AI is the on-device speech
    model). Fine, or add one optional online feature later?
 3. One named user for the pitch (e.g. a real crochet seller or shopkeeper you know).
+
+## 10. Added 02:46 PKT (Raja)
+POS command layer, built by Codex in `src/lib/pos`: change a price, add stock, ask for stock
+or profit, with confirm/cancel by voice ("haan"/"nahi"). Optional spoken reply only when the
+device has an offline Urdu voice. Ordinary entries still go through the confirm card.
