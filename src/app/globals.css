@@ -1,35 +1,76 @@
 @import "tailwindcss";
 
-/* Design tokens. Placeholder values; the design pass sets the final palette. */
+/* Bolta Khata design tokens.
+   Look: clean light app (white panels on a soft grey-warm ground) plus one stamp-pad violet
+   that owns every live state: the speak button, recording, focus, and the "Saved" stamp. */
 :root {
-  --paper: #f6f1e7;
-  --ink: #1d1b17;
-  --muted: #6b645a;
-  --in: #1f6b45;
-  --out: #a8402c;
-  --credit: #9a6a12;
-  --line: #ddd3c2;
+  --ground: #f4f3ef; /* page background */
+  --surface: #ffffff; /* panels */
+  --ink: #1b1a17; /* main text */
+  --muted: #5f5a52; /* secondary text, 6.6:1 on white */
+  --line: #e4e1da; /* hairlines */
+  --in: #17683f; /* money in */
+  --out: #b03a22; /* money out */
+  --credit: #85570a; /* credit (udhaar) */
+  --stamp: #5a3ea1; /* stamp-pad violet: the one action colour */
+  --stamp-deep: #472f84; /* pressed / recording */
+  --stamp-wash: #efebf8; /* violet tint for chips and focus halos */
 }
 
 @theme inline {
-  --color-paper: var(--paper);
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
+  --color-line: var(--line);
   --color-in: var(--in);
   --color-out: var(--out);
   --color-credit: var(--credit);
-  --color-line: var(--line);
+  --color-stamp: var(--stamp);
+  --color-stamp-deep: var(--stamp-deep);
+  --color-stamp-wash: var(--stamp-wash);
   --font-urdu: var(--font-urdu);
   --font-sans: var(--font-sans);
 }
 
 body {
-  background: var(--paper);
+  background: var(--ground);
   color: var(--ink);
   font-family: var(--font-sans), system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
 }
 
 :lang(ur) {
   font-family: var(--font-urdu), serif;
-  line-height: 2.1;
+  line-height: 2;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 3px solid var(--stamp);
+  outline-offset: 2px;
+}
+
+/* The signature move: a just-saved entry gets a violet stamp pressed onto it. */
+@keyframes stamp-press {
+  from {
+    opacity: 0;
+    transform: rotate(-8deg) scale(1.4);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-8deg) scale(1);
+  }
+}
+.stamp {
+  transform: rotate(-8deg);
+  animation: stamp-press 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .stamp {
+    animation: none;
+  }
 }

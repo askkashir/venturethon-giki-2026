@@ -7,6 +7,11 @@ export const strings = {
   appName: { ur: "بولتا کھاتہ", en: "Bolta Khata" },
   tagline: { ur: "بولو، حساب لکھ جائے گا", en: "Speak, and the ledger writes itself" },
 
+  // Header
+  otherLang: { ur: "English", en: "اردو" },
+  switchLang: { ur: "انگریزی میں دیکھیں", en: "Switch to Urdu" },
+  noInternet: { ur: "انٹرنیٹ نہیں، ایپ چل رہی ہے", en: "No internet, still works" },
+
   // Today screen
   today: { ur: "آج", en: "Today" },
   moneyIn: { ur: "آیا", en: "In" },
@@ -18,6 +23,9 @@ export const strings = {
   typeInstead: { ur: "لکھ کر بتائیں", en: "Type instead" },
   trySample: { ur: "نمونہ آزمائیں", en: "Try a sample" },
   demoLabel: { ur: "نمونہ", en: "Demo" },
+  saidLabel: { ur: "کہا", en: "said" },
+  owesYou: { ur: "پر ادھار", en: "owes you" },
+  paidBack: { ur: "نے واپس کیا", en: "paid back" },
   noEntriesYet: { ur: "آج ابھی کوئی حساب نہیں", en: "Nothing recorded today yet" },
   firstHint: {
     ur: "بٹن دبا کر بولیں: «تین سوٹ بیچے، پینتالیس سو کے»",

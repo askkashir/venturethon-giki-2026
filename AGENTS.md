@@ -72,7 +72,7 @@ GPT/Codex read the same rules. Edit this file, never a copy.
 - **Weak connectivity:** app shell cached; offline is a designed state, not an error; every
   network action shows progress and can be retried; small payloads (compressed audio, text first).
   Test on "Slow 4G" and offline.
-- **Language:** Urdu first, English toggle. Accept Roman Urdu input, since most people type
+- **Language:** English UI by default (Raja, 12 Dec), Urdu one tap away; speech is Urdu. Accept Roman Urdu input, since most people type
   Urdu in Latin letters. RTL layout using logical CSS properties. All UI strings in one
   dictionary file (ur + en), never hard-coded in components.
 - **Low literacy:** voice in and voice out; one primary action per screen; icons always with a
@@ -149,3 +149,21 @@ Installed globally on Raja's laptop (Dec 12). Use only these during the event:
 ## If you are GPT/Codex
 Read `docs/CODEX.md` first: it is your full brief (tasks, files, contracts, git rules).
 The skills listed above are Claude's; the rules in this file are enough for you.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
