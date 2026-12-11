@@ -34,6 +34,15 @@ const itemAliases: Array<[string, string[]]> = [
 ];
 const partyAliases = new Map([["احمد", "Ahmed"], ["ahmed", "Ahmed"], ["ahmad", "Ahmed"], ["علی", "Ali"], ["ali", "Ali"]]);
 
+const canonicalItems = new Map(itemAliases.flatMap(([item, aliases]) =>
+  aliases.map((alias) => [normalizeWord(alias), item] as const)));
+
+/** Canonicalizes a complete product name while preserving descriptive words. */
+export function normalizeLedgerItem(text: string): string {
+  const name = normalizeWord(text).trim().replace(/\s+/g, " ");
+  return canonicalItems.get(name) ?? name;
+}
+
 function entryType(words: string[]): EntryType | null {
   if (words.some((word) => repayments.has(word)) ||
       words.some((word, index) => word === "ada" || word === "ادا"

@@ -1,0 +1,222 @@
+import { normalizeLedgerItem } from "../parser";
+import { findNumbers, normalizeWord } from "../parser/numbers";
+import { addEntry, adjustStock, getProduct, setProductPrice, setProductStock } from "../store";
+import type { NewEntry, ParseResult } from "../types";
+import { parsePosAmount, parsePosIntent, type PosIntent } from "./intent";
+import { answerQuery, money, say, type PosMessage, type PosQuery } from "./report";
+
+export { parsePosIntent } from "./intent";
+export type { PosIntent } from "./intent";
+export type { PosMessage } from "./report";
+
+type Source = NewEntry["source"];
+type PriceIntent = Extract<PosIntent, { kind: "set_price" }>;
+type StockIntent = Extract<PosIntent, { kind: "adjust_stock" }>;
+type DraftIntent = PriceIntent | StockIntent | PosQuery;
+
+export type PosReply =
+  | { kind: "entry"; entry: ParseResult; source: Source; canConfirmByVoice: boolean; message: PosMessage }
+  | { kind: "confirmation" | "clarification" | "answer" | "saved" | "error"; message: PosMessage };
+
+type Pending =
+  | { kind: "entry"; input: NewEntry }
+  | { kind: "price"; item: string; price: number }
+  | { kind: "stock"; item: string; delta: number; mode: "add" | "set" };
+
+function clarification(intent: DraftIntent): PosMessage {
+  if (intent.missing.some((field) => field === "item")) return say("Which item?", "کون سی چیز؟");
+  if (intent.kind === "set_price") return say("What should the new unit price be?", "فی یونٹ نئی قیمت کیا ہو؟");
+  if (intent.kind === "adjust_stock") return intent.mode === "set"
+    ? say("What is the current stock count?", "اس وقت اسٹاک میں کتنے یونٹ ہیں؟")
+    : say("How many units should I add or remove?", "کتنے یونٹ بڑھانے یا کم کرنے ہیں؟");
+  return say("Which customer?", "کون سا گاہک؟");
+}
+
+function fillMissing(intent: DraftIntent, text: string): DraftIntent | null {
+  if (intent.missing[0] === "price" && intent.kind === "set_price") {
+    const price = parsePosAmount(text);
+    return price !== null && Number.isSafeInteger(price) && price >= 0 ? { ...intent, price, missing: [] } : null;
+  }
+
+  if (intent.missing[0] === "delta" && intent.kind === "adjust_stock") {
+    const amount = parsePosAmount(text);
+    if (amount === null || amount < 0) return null;
+    if (intent.mode === "set") return { ...intent, delta: amount, missing: [] };
+    if (!intent.direction || amount === 0) return null;
+    return { ...intent, delta: amount * intent.direction, missing: [] };
+  }
+  const item = normalizeLedgerItem(text);
+  if (!item || item.length > 100 || /[?!؟،,;؛\d]/.test(text) || item.split(/\s+/).length > 5 || parsePosAmount(text) !== null) return null;
+
+  if (intent.kind === "query") {
+    return intent.missing[0] === "party"
+      ? { ...intent, party: text.trim(), missing: intent.missing.filter((key) => key !== "party") }
+      : { ...intent, item, missing: intent.missing.filter((key) => key !== "item") };
+  }
+  if (intent.kind === "set_price") return { ...intent, item, missing: intent.missing.filter((key) => key !== "item") };
+  return { ...intent, item, missing: intent.missing.filter((key) => key !== "item") };
+}
+
+async function catalogTotal(entry: ParseResult, source: Source): Promise<ParseResult> {
+  const { type, item, qty, total, unitPrice } = entry.fields;
+  if (source === "sample" || type !== "sale" || total !== null || unitPrice !== null || !item || !qty || qty <= 0) return entry;
+  // A number beyond the quantity may be an ambiguous spoken price.
+  const normalized = normalizeWord(entry.heardText).trim();
+  if (!/(?:^|\s)(?:becha|beche|bechi|bechein|becheen|sold|بیچا|بیچے|بیچی|بیچیں)[.!۔]*$/u.test(normalized)) return entry;
+  const words = normalized.match(/[\p{L}\p{M}]+|-?\d+(?:\.\d+)?/gu) ?? [];
+  if (findNumbers(words).length !== 1) return entry;
+  if (words.some((word) => /^(rs|pkr|rupay|rupaye|rupees?|rate|price|qeemat|keemat|روپے|روپیہ|قیمت|ریٹ)$/u.test(word))) return entry;
+  const product = await getProduct(item);
+  if (!product || product.price === null) return entry;
+  const computed = product.price * qty;
+  if (!Number.isSafeInteger(computed) || computed <= 0) return entry;
+  return {
+    ...entry,
+    fields: { ...entry.fields, total: computed, unitPrice: product.price },
+    missing: entry.missing.filter((field) => field !== "total"),
+  };
+}
+
+function entryInput(entry: ParseResult, source: Source): NewEntry | null {
+  const { type, total, ...fields } = entry.fields;
+  if (type === null || total === null || !Number.isSafeInteger(total) || total <= 0) return null;
+  if ((type === "credit_given" || type === "credit_received") && !fields.party) return null;
+  return { ...fields, type, total, source, heardText: entry.heardText };
+}
+
+function describeEntry(input: NewEntry): PosMessage {
+  const labels = {
+    sale: say("Sale", "فروخت"),
+    purchase: say("Purchase", "خریداری"),
+    expense: say("Expense", "خرچ"),
+    credit_given: say("Credit given", "ادھار دیا"),
+    credit_received: say("Credit received", "ادھار وصول"),
+  };
+  const label = labels[input.type];
+  const detail = [input.qty, input.item ?? input.party].filter((value) => value !== null).join(" ");
+  return say(
+    `${label.en}${detail ? `, ${detail}` : ""}, Rs ${money(input.total)}. Say yes to save.`,
+    `${label.ur}${detail ? `، ${detail}` : ""}، ${money(input.total)} روپے۔ محفوظ کرنے کے لیے ہاں کہیں۔`,
+  );
+}
+
+/** A session holds at most one draft. Only a separate confirmation can write it. */
+export function createPosSession() {
+  let pending: Pending | null = null;
+  let incomplete: DraftIntent | null = null;
+  let busy = false;
+  let version = 0;
+
+  async function handle(text: string, source: Source = "voice"): Promise<PosReply> {
+    if (busy) return { kind: "error", message: say("One moment, please.", "ذرا انتظار کریں۔") };
+    busy = true;
+    const turn = version;
+    const setPending = (next: Pending) => { if (turn === version) pending = next; };
+
+    try {
+      let intent = parsePosIntent(text);
+      if (intent.kind === "cancel") {
+        reset();
+        return { kind: "answer", message: say("Cancelled.", "منسوخ کر دیا۔") };
+      }
+      if (intent.kind === "confirm") {
+        const draft = pending;
+        if (!draft) {
+          return incomplete
+            ? { kind: "clarification", message: clarification(incomplete) }
+            : { kind: "answer", message: say("There is nothing to confirm.", "تصدیق کے لیے کوئی حکم نہیں۔") };
+        }
+
+        if (draft.kind === "entry") await addEntry(draft.input);
+        else if (draft.kind === "price") await setProductPrice(draft.item, draft.price);
+        else if (draft.mode === "set") await setProductStock(draft.item, draft.delta);
+        else await adjustStock(draft.item, draft.delta);
+        reset();
+        return { kind: "saved", message: say("Saved.", "محفوظ ہو گیا۔") };
+      }
+
+      if (incomplete && intent.kind === "record_entry" && intent.entry.fields.type === null) {
+        const previous = incomplete;
+        const filled = fillMissing(previous, text);
+        if (!filled) return { kind: "clarification", message: clarification(previous) };
+        intent = filled;
+      }
+      pending = null;
+      incomplete = null;
+
+      if (intent.kind === "unsupported") {
+        return { kind: "answer", message: say(
+          "Try saying a sale, a new price, a stock change, or a question about your shop.",
+          "فروخت، نئی قیمت، اسٹاک میں تبدیلی یا دکان کے بارے میں سوال کہیں۔",
+        ) };
+      }
+
+      if (intent.kind === "record_entry") {
+        const entry = await catalogTotal(intent.entry, source);
+        const input = entryInput(entry, source);
+        if (input) setPending({ kind: "entry", input });
+        return {
+          kind: "entry", entry, source, canConfirmByVoice: input !== null,
+          message: input ? describeEntry(input) : say("Check the missing details before saving.", "محفوظ کرنے سے پہلے باقی تفصیل درج کریں۔"),
+        };
+      }
+
+      if (source === "sample" && intent.kind !== "query") {
+        return { kind: "answer", message: say("Demo commands cannot change the shop catalog.", "نمونہ دکان کا اسٹاک یا قیمت تبدیل نہیں کرتا۔") };
+      }
+
+      if (intent.missing.length > 0) {
+        incomplete = intent;
+        return { kind: "clarification", message: clarification(intent) };
+      }
+      if (intent.kind === "query") return { kind: "answer", message: await answerQuery(intent) };
+
+      const { item } = intent;
+      if (!item) return { kind: "clarification", message: clarification(intent) };
+      if (intent.kind === "set_price" && intent.price !== null) {
+        const product = await getProduct(item);
+        setPending({ kind: "price", item, price: intent.price });
+        const old = product?.price;
+        const current = old == null ? say("", "") : say(` from Rs ${money(old)}`, ` ${money(old)} روپے سے`);
+        return {
+          kind: "confirmation",
+          message: say(
+            `Set ${item}'s price${current.en} to Rs ${money(intent.price)} per unit?`,
+            `${item} کی فی یونٹ قیمت${current.ur} ${money(intent.price)} روپے مقرر کریں؟`,
+          ),
+        };
+      }
+      if (intent.kind === "adjust_stock" && intent.delta !== null) {
+        const delta = intent.delta;
+        const quantity = money(Math.abs(delta));
+        setPending({ kind: "stock", item, delta, mode: intent.mode });
+        if (intent.mode === "set") {
+          return {
+            kind: "confirmation",
+            message: say(`Set ${item} stock to ${quantity} units?`, `${item} کا اسٹاک ${quantity} یونٹ مقرر کریں؟`),
+          };
+        }
+        return {
+          kind: "confirmation",
+          message: delta > 0
+            ? say(`Add ${quantity} units of ${item} to stock?`, `${item} کے ${quantity} یونٹ اسٹاک میں بڑھائیں؟`)
+            : say(`Remove ${quantity} units of ${item} from stock?`, `${item} کے ${quantity} یونٹ اسٹاک سے کم کریں؟`),
+        };
+      }
+      return { kind: "clarification", message: clarification(intent) };
+    } catch (error) {
+      const detail = error instanceof Error && error.message ? ` ${error.message}` : "";
+      return { kind: "error", message: say(`I couldn’t complete that command.${detail}`, "یہ حکم پورا نہیں ہو سکا۔") };
+    } finally {
+      busy = false;
+    }
+  }
+
+  function reset(): void {
+    pending = null;
+    incomplete = null;
+    version++;
+  }
+
+  return { handle, reset };
+}

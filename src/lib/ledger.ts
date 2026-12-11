@@ -99,3 +99,25 @@ export function creditBalances(entries: Entry[]): CreditBalance[] {
   }
   return [...map.values()].filter((balance) => balance.owed !== 0).sort((a, b) => b.owed - a.owed);
 }
+
+/** Summarizes a date range without discarding earlier purchase costs. */
+export function summarizePeriod(entries: Entry[], from: number, to: number) {
+  const profits = saleProfits(entries);
+  const summary = emptySummary();
+  let sales = 0;
+  let expenses = 0;
+  let purchases = 0;
+  let salesWithoutCost = 0;
+  for (const entry of entries) {
+    if (entry.createdAt < from || entry.createdAt >= to) continue;
+    const profit = profits.get(entry) ?? null;
+    accumulate(summary, entry, profit);
+    if (entry.type === "sale") {
+      sales += entry.total;
+      if (profit === null) salesWithoutCost++;
+    }
+    if (entry.type === "expense") expenses += entry.total;
+    if (entry.type === "purchase") purchases += entry.total;
+  }
+  return { ...summary, sales, expenses, purchases, salesWithoutCost };
+}
