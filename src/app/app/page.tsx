@@ -103,6 +103,13 @@ export default function AppScreen() {
     setToast({ id: Date.now(), key: "demoProductsAdded" });
   }, []);
 
+  // First visit: start with the demo shelf so a judge can sell "black carpet" at once.
+  useEffect(() => {
+    if (products === null || products.length > 0 || localStorage.getItem("bk-seeded")) return;
+    localStorage.setItem("bk-seeded", "1");
+    void addDemoProducts();
+  }, [products, addDemoProducts]);
+
   const closeReply = () => {
     stopPosSpeech();
     pos.current!.reset();

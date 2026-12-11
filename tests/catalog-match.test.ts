@@ -27,3 +27,10 @@ describe("parseWithCatalog", () => {
     expect(r.fields.item).not.toBe("black carpet");
   });
 });
+
+describe("Urdu mishearings of a product name", () => {
+  it("reads 'do foltar box panch sau rupay' as 2 x 4 liter box", () => {
+    const r = parseWithCatalog("دو فولٹر باکس پانچ سو روپئے", catalog);
+    expect(r.fields).toMatchObject({ item: "4 liter box", qty: 2, total: 500 });
+  });
+});

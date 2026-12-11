@@ -5,7 +5,7 @@ import type { Product } from "./store";
 /** The Urdu speech model writes English product words in Urdu script; map them back. */
 const URDU_SPELLINGS: Record<string, string> = {
   بلیک: "black", کارپٹ: "carpet", قالین: "carpet", باکس: "box", ڈبہ: "box", ڈبا: "box", لیٹر: "liter", لٹر: "liter",
-  اسٹیل: "steel", سٹیل: "steel", بوتل: "bottle", ریڈ: "red", میٹ: "mat", وائٹ: "white", بالٹی: "bucket", بکٹ: "bucket",
+  اسٹیل: "steel", فولٹر: "4 liter", فورلیٹر: "4 liter", فورٹر: "4 liter", فور: "4", چار: "4", سٹیل: "steel", بوتل: "bottle", ریڈ: "red", میٹ: "mat", وائٹ: "white", بالٹی: "bucket", بکٹ: "bucket",
 };
 
 const words = (text: string) =>
@@ -14,7 +14,7 @@ const words = (text: string) =>
     .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .split(/\s+/)
     .filter(Boolean)
-    .map((w) => URDU_SPELLINGS[w] ?? w);
+    .flatMap((w) => (URDU_SPELLINGS[w] ?? w).split(" "));
 
 /** A heard word counts as a SKU word when equal, or one is the plural/prefix of the other (carpets / carpet). */
 const same = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
@@ -39,18 +39,24 @@ export function findProductIn(text: string, products: Product[]): Product | null
 export function withoutProduct(text: string, product: Product): string {
   const name = words(product.item);
   const used = new Set<number>();
+  let placed = false;
   const tokens = text.split(/(\s+)/);
   return tokens
     .map((token) => {
-      const w = words(token)[0];
-      if (!w) return token;
-      if (w === "sku") return "";
-      const i = name.findIndex((n, idx) => !used.has(idx) && same(w, n));
-      if (i >= 0) {
-        used.add(i);
-        return "";
+      const ws = words(token);
+      if (!ws.length) return token;
+      if (ws.length === 1 && ws[0] === "sku") return "";
+      const picks: number[] = [];
+      for (const w of ws) {
+        const i = name.findIndex((n, idx) => !used.has(idx) && !picks.includes(idx) && same(w, n));
+        if (i < 0) return token;
+        picks.push(i);
       }
-      return token;
+      picks.forEach((i) => used.add(i));
+      // Keep one placeholder word so a count and an amount stay apart ("do <item> panch sau").
+      if (placed) return "";
+      placed = true;
+      return "item";
     })
     .join("")
     .replace(/\s+/g, " ")
