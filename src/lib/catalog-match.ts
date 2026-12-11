@@ -1,4 +1,5 @@
 import { parseUtterance } from "./parser";
+import { normalizeWord } from "./parser/numbers";
 import type { ParseResult } from "./types";
 import type { Product } from "./store";
 
@@ -20,14 +21,19 @@ const URDU_MEANING: Record<string, string> = {
   قالین: "carpet", ڈبہ: "box", ڈبا: "box", ڈبے: "box", بالٹی: "bucket", بوتل: "bottle", چار: "4",
   کالا: "black", کالی: "black", کالے: "black", لال: "red", سفید: "white", نیلا: "blue", نیلی: "blue",
   ہرا: "green", ہری: "green", پیلا: "yellow", پیلی: "yellow", چٹائی: "mat",
+  چٹائیاں: "mat", چٹایاں: "mat", بالٹیاں: "bucket", بالٹین: "bucket",
+  ڈبوں: "box", ڈبیاں: "box", بوتلیں: "bottle", بوتلوں: "bottle", قالینوں: "carpet", سوٹس: "suit",
 };
 
 /** Roman Urdu words that mean a product word ("kala carpet" is the "black carpet"). */
 const LATIN_MEANING: Record<string, string> = {
   kala: "black", kali: "black", kaala: "black", laal: "red", lal: "red", safed: "white", safaid: "white",
   neela: "blue", nila: "blue", hara: "green", hari: "green", peela: "yellow", pila: "yellow",
-  dabba: "box", dabbe: "box", botal: "bottle", balti: "bucket", qaleen: "carpet", kaleen: "carpet",
-  chatai: "mat", chattai: "mat",
+  dabba: "box", botal: "bottle", balti: "bucket", qaleen: "carpet", kaleen: "carpet",
+  chatai: "mat", chattai: "mat", chataiyan: "mat",
+  kalay: "black", kaalay: "black", kaali: "black", dabbay: "box", dabbe: "box", dabbo: "box",
+  baltian: "bucket", baltiyan: "bucket", bottles: "bottle", botlein: "bottle",
+  carpets: "carpet", boxes: "box", mats: "mat", buckets: "bucket", suits: "suit", litre: "liter",
 };
 
 /** Spoken forms of digits that appear inside product names ("4 liter box"). */
@@ -56,7 +62,7 @@ function latinKey(word: string): string {
 
 /** Consonant skeleton of one heard word, in either script; repeated letters collapse. */
 function soundKey(word: string): string {
-  const clean = word.replace(/[^\p{L}\p{N}]/gu, "");
+  const clean = normalizeWord(word).replace(/[^\p{L}\p{N}]/gu, "");
   const meant = URDU_MEANING[clean] ?? LATIN_MEANING[clean.toLowerCase()];
   if (meant) return soundKey(meant);
   const key = /[؀-ۿ]/.test(clean) ? urduKey(clean) : latinKey(clean);
@@ -125,6 +131,7 @@ export function findProductIn(text: string, products: Product[]): Product | null
 }
 
 const EACH_WORDS = new Set(["each", "har", "fi", "per", "فی", "ہر"]);
+const TOTAL_WORDS = new Set(["total", "altogether", "kul", "کل", "مجموعی", "ٹوٹل"]);
 
 const ENGLISH_NUMBERS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
@@ -152,8 +159,8 @@ export function parseWithCatalog(text: string, products: Product[] | null | unde
   // One placeholder word keeps a count and an amount apart ("do <item> panch sau").
   const rest = [...tokens.slice(0, before), "item", ...tokens.slice(after)].join(" ");
   const again = parseUtterance(digitsForEnglishNumbers(rest));
-  const type = /\b(customer|sold|sell|sale|gaahak)\b|گاہک/i.test(text) ? "sale" : (again.fields.type ?? plain.fields.type ?? "sale");
-  if (type !== "sale" && type !== "purchase") return plain;
+  const type = /\b(customer|sold|sell|sale|gaahak)\b|گاہک/i.test(text) ? "sale" : (again.fields.type ?? plain.fields.type);
+  if (type !== null && type !== "sale" && type !== "purchase") return plain;
   // A small lone number with no price word ("two black box") is a count, not an amount.
   const lone = again.fields.qty == null && again.fields.total != null && again.fields.total <= 99 &&
     !/\b(for|rs|rupees?|rupay|ka|ke|ki)\b|روپے|روپئے|کا|کے|کی/i.test(text);
@@ -161,13 +168,18 @@ export function parseWithCatalog(text: string, products: Product[] | null | unde
   const priced = named.price != null ? named.price * qty : null;
   // The spoken number is the price of one when it is the catalog price or "each/har/فی" is said.
   const spoken = lone ? null : again.fields.total;
-  const each = spoken != null && qty > 1 && (spoken === named.price || tokens.some((w) => EACH_WORDS.has(w.toLowerCase())));
-  const total = each ? (spoken as number) * qty : (spoken ?? priced);
-  const unitPrice = each ? (spoken as number) : spoken == null && priced != null ? named.price : again.fields.unitPrice;
+  const totalSaid = tokens.some((w) => TOTAL_WORDS.has(normalizeWord(w)));
+  const eachSaid = tokens.some((w) => EACH_WORDS.has(normalizeWord(w)));
+  // parseUtterance already multiplies a price beside per/فی. Never multiply it twice.
+  const parserMultiplied = /(?:^|\s)(?:per|فی)(?:\s|$)/u.test(normalizeWord(rest)) && again.fields.qty != null;
+  const unitSpoken = parserMultiplied ? again.fields.unitPrice : spoken;
+  const each = unitSpoken != null && qty > 1 && !totalSaid && (unitSpoken === named.price || eachSaid);
+  const total = each ? unitSpoken * qty : (spoken ?? priced);
+  const unitPrice = each ? unitSpoken : total != null && qty > 0 ? total / qty : null;
   return {
     ...again,
     fields: { ...again.fields, type, item: named.item, qty, total, unitPrice },
-    missing: again.missing.filter((m) => m !== "item" && m !== "type" && !(m === "total" && total != null)),
+    missing: again.missing.filter((m) => m !== "item" && !(m === "type" && type !== null) && !(m === "total" && total != null)),
   };
 }
 

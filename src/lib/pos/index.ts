@@ -1,6 +1,7 @@
 import { normalizeLedgerItem } from "../parser";
 import { findNumbers, normalizeWord } from "../parser/numbers";
 import { findProductIn, matchItem, parseWithCatalog } from "../catalog-match";
+import { MAX_AMOUNT, saleMargin } from "../costing";
 import { addEntry, adjustStock, getProduct, listProducts, setProductPrice, setProductStock, type Product } from "../store";
 import type { NewEntry, ParseResult } from "../types";
 import { parsePosAmount, parsePosIntent, type PosIntent } from "./intent";
@@ -118,12 +119,12 @@ async function catalogTotal(entry: ParseResult, source: Source): Promise<ParseRe
 
 function entryInput(entry: ParseResult, source: Source): NewEntry | null {
   const { type, total, ...fields } = entry.fields;
-  if (type === null || total === null || !Number.isSafeInteger(total) || total <= 0) return null;
+  if (type === null || total === null || !Number.isSafeInteger(total) || total <= 0 || total > MAX_AMOUNT) return null;
   if ((type === "credit_given" || type === "credit_received") && !fields.party) return null;
   return { ...fields, type, total, source, heardText: entry.heardText };
 }
 
-function describeEntry(input: NewEntry): PosMessage {
+async function describeEntry(input: NewEntry): Promise<PosMessage> {
   const labels = {
     sale: say("Sale", "فروخت"),
     purchase: say("Purchase", "خریداری"),
@@ -133,9 +134,23 @@ function describeEntry(input: NewEntry): PosMessage {
   };
   const label = labels[input.type];
   const detail = [input.qty, input.item ?? input.party].filter((value) => value !== null).join(" ");
+  let extra = say("", "");
+  if (input.type === "sale" && input.item && input.qty && input.source !== "sample") {
+    const product = await getProduct(input.item);
+    const margin = saleMargin(product?.cost, input.qty, input.total);
+    if (margin.profit !== null) {
+      const percentages = [
+        margin.markupPercent !== null ? `${money(margin.markupPercent)}% on cost` : null,
+        margin.marginPercent !== null ? `${money(margin.marginPercent)}% of sales` : null,
+      ].filter(Boolean).join(", ");
+      extra = margin.belowCost
+        ? say(` Below cost: loss Rs ${money(-margin.profit)} (${percentages}).`, ` لاگت سے کم: نقصان ${money(-margin.profit)} روپے۔`)
+        : say(` Gross profit Rs ${money(margin.profit)} (${percentages}).`, ` مجموعی منافع ${money(margin.profit)} روپے، لاگت پر ${money(margin.markupPercent ?? 0)} فیصد۔`);
+    }
+  }
   return say(
-    `${label.en}${detail ? `, ${detail}` : ""}, Rs ${money(input.total)}. Say yes to save.`,
-    `${label.ur}${detail ? `، ${detail}` : ""}، ${money(input.total)} روپے۔ محفوظ کرنے کے لیے ہاں کہیں۔`,
+    `${label.en}${detail ? `, ${detail}` : ""}, Rs ${money(input.total)}.${extra.en} Say yes to save.`,
+    `${label.ur}${detail ? `، ${detail}` : ""}، ${money(input.total)} روپے۔${extra.ur} محفوظ کرنے کے لیے ہاں کہیں۔`,
   );
 }
 
@@ -199,11 +214,22 @@ export function createPosSession() {
 
       if (intent.kind === "record_entry") {
         const entry = await catalogTotal(intent.entry, source);
-        const input = entryInput(entry, source);
+        let input = entryInput(entry, source);
+        let problem: PosMessage | null = null;
+        if (entry.fields.total !== null && entry.fields.total > MAX_AMOUNT) {
+          problem = say("Amounts above Rs 1 crore cannot be saved. Check the amount.", "ایک کروڑ روپے سے زیادہ رقم محفوظ نہیں ہو سکتی۔ رقم چیک کریں۔");
+        }
+        if (input?.type === "sale" && input.source !== "sample" && input.item && input.qty) {
+          const product = await getProduct(input.item);
+          if (product && product.stockKnown !== false && input.qty > product.stock) {
+            input = null;
+            problem = say(`Insufficient stock for ${product.item}: ${money(product.stock)} available.`, `${product.item} کا اسٹاک ناکافی ہے: ${money(product.stock)} موجود ہیں۔`);
+          }
+        }
         if (input) setPending({ kind: "entry", input });
         return {
           kind: "entry", entry, source, canConfirmByVoice: input !== null,
-          message: input ? describeEntry(input) : say("Check the missing details before saving.", "محفوظ کرنے سے پہلے باقی تفصیل درج کریں۔"),
+          message: problem ?? (input ? await describeEntry(input) : say("Check the missing details before saving.", "محفوظ کرنے سے پہلے باقی تفصیل درج کریں۔")),
         };
       }
 
@@ -220,6 +246,7 @@ export function createPosSession() {
       const { item } = intent;
       if (!item) return { kind: "clarification", message: clarification(intent) };
       if (intent.kind === "set_price" && intent.price !== null) {
+        if (intent.price > MAX_AMOUNT) return { kind: "error", message: say("A price above Rs 1 crore cannot be saved.", "ایک کروڑ روپے سے زیادہ قیمت محفوظ نہیں ہو سکتی۔") };
         const product = await getProduct(item);
         setPending({ kind: "price", item, price: intent.price });
         const old = product?.price;

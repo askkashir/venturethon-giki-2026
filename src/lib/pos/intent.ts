@@ -35,13 +35,13 @@ const profitWords = wordsFrom("profit profits munafa munaafa nafa منافع ن�
 const salesWords = wordsFrom("sale sales revenue farokht farookht bikri bikree bikray فروخت سیل بکری");
 const saleVerbs = wordsFrom("becha beche bechi bechein becheen sold بیچا بیچے بیچی بیچیں");
 const creditWords = wordsFrom("credit udhaar udhar debt dues ادھار بقایا قرض");
-const expenseWords = wordsFrom("expenses expense kharcha kharch خرچ خرچہ اخراجات");
+const expenseWords = wordsFrom("expenses expense kharcha kharch kharchay kharche expens bill bijli bijlee bijly electricity kiraya keraya rent خرچ خرچہ خرچا اخراجات ایکسپینس ایکسپنس بل بجلی کرایہ");
 const purchaseWords = wordsFrom("purchases purchase kharid khareed khareeda kharida خرید خریداری خریدا");
 const customerWords = wordsFrom("customers customer grahak gahak گاہک گاہکوں صارف صارفین");
 
 const questions = wordsFrom("what how which when tell show check report kitna kitni kitnay kitne batao bataen bataiye dikhao dikhaen بتاؤ بتائیں بتاو دکھاؤ دکھائیں کتنا کتنی کتنے کون کیا کس kya kis kaun");
 const priceActions = wordsFrom("set put update change make fix increase decrease raise lower reduce kar karo kardo kardain badal badlo badlein barhao badhao barha badha ghata ghatao kam lagao مقرر تبدیل بدل بدلو بڑھاؤ بڑھا گھٹا گھٹاؤ کم لگاؤ کر کرو کریں کردو کردیں");
-const stockAdd = wordsFrom("add increase restock receive mazeed مزید aagaye aagae آگئے آگئی aaye aye aayi ai pohanche pohnche barhao badhao barha badha jama شامل اضافہ بڑھاؤ بڑھا آئے آۓ آئی آئے آئی پہنچے جمع");
+const stockAdd = wordsFrom("add increase restock receive mazeed مزید aagaye aagae aaya aya aai آگئے آگئی aaye aye aayi ai pohanche pohnche barhao badhao barha badha jama شامل اضافہ بڑھاؤ بڑھا آیا آئے آۓ آئی آئے آئی پہنچے جمع");
 const stockRemove = wordsFrom("remove decrease reduce subtract kam ghata ghatao ghatayo کم گھٹا گھٹاؤ نکالو نکال");
 const stockSet = wordsFrom("set update make kar karo kardo kardain rakho مقرر کر کرو کریں کردو کردیں رکھو");
 const relativePrice = wordsFrom("increase decrease raise lower reduce barhao badhao barha badha ghata ghatao بڑھاؤ بڑھا گھٹاؤ گھٹا کم");
@@ -57,7 +57,7 @@ const today = wordsFrom("aaj aj today آج");
 const week = wordsFrom("haftay hafte haftae hafta week ہفتہ ہفتے");
 const all = wordsFrom("overall total ever lifetime kul kulmilakar کل مجموعی");
 const queryFiller = wordsFrom("hai hain he hey hua hui huay huye ho left remaining available much many is are was were did do me i we my our the this aaj aj today haftay hafte haftae hafta week overall total ever lifetime kul kulmilakar باقی بچا بچے بچی موجود ہے ہیں ہوا ہوئی ہوئے آج ہفتہ ہفتے مجموعی کل");
-const grammar = wordsFrom("a an the my our please now just of to at for by from into and current new want ka ki ke kay ko ne par pe se mein main tak aur do dein dena dijiye dijye karo kardo kardain dein bas ab کا کی کے کو نے پر پہ سے میں تک اور دو دیں دیجئے دیجیے کرو کریں کردو کردیں ابھی نیا نئی والا والی والے");
+const grammar = wordsFrom("naya naye nayi maal مال نئے a an the mera meri mere ہمارا ہمارے میرے میرا میری my our please now just of to at for by from into and current new want ka ki ke kay ko ne par pe se mein main tak aur do dein dena dijiye dijye karo kardo kardain dein bas ab کا کی کے کو نے پر پہ سے میں تک اور دو دیں دیجئے دیجیے کرو کریں کردو کردیں ابھی نیا نئی والا والی والے");
 const alternatives = wordsFrom("or ya یا");
 
 const has = (words: string[], set: ReadonlySet<string>) => words.some((word) => set.has(word));
@@ -76,10 +76,17 @@ function containsNumber(spans: NumberSpan[], index: number): boolean {
   return spans.some((span) => span.start <= index && index < span.end);
 }
 
+function capacityInProduct(words: string[], index: number): boolean {
+  return /^(4|four|char|chaar|چار)$/.test(words[index]) &&
+    /^(liter|litre|لیٹر)$/.test(words[index + 1] ?? "") &&
+    /^(box|boxes|باکس|بالکس|ڈبہ|ڈبے)$/.test(words[index + 2] ?? "");
+}
+
 function commandNumbers(words: string[]): NumberSpan[] {
   // In "kar do" and "کر دو", do/دو is an imperative rather than the number two.
   return findNumbers(words.map((word, index) =>
-    /^(do|دو)$/.test(word) && verbsBeforeDo.has(words[index - 1]) ? "" : word));
+    (/^(do|دو)$/.test(word) && verbsBeforeDo.has(words[index - 1])) ||
+    capacityInProduct(words, index) ? "" : word));
 }
 
 /** Reads a standalone amount for a follow-up prompt, including grouped digits and Urdu sums. */
@@ -106,12 +113,12 @@ function readProduct(words: string[], spans: NumberSpan[], excluded: ReadonlySet
 }
 
 function singleValue(words: string[], spans: NumberSpan[]): NumberSpan | null {
-  if (spans.length !== 1 || words.some((word, index) => /^-?\d/.test(word) && !containsNumber(spans, index))) return null;
+  if (spans.length !== 1 || words.some((word, index) => /^-?\d/.test(word) && !containsNumber(spans, index) && !capacityInProduct(words, index))) return null;
   return spans[0];
 }
 
 function readPrice(words: string[], spans: NumberSpan[]): number | null {
-  if (words.some((word, index) => /^-?\d/.test(word) && !containsNumber(spans, index))) return null;
+  if (words.some((word, index) => /^-?\d/.test(word) && !containsNumber(spans, index) && !capacityInProduct(words, index))) return null;
   let value = singleValue(words, spans)?.value;
   if (spans.length === 2) {
     const between = words.slice(spans[0].end, spans[1].start).filter((word) => !currency.has(word));
@@ -176,7 +183,11 @@ function query(words: string[], spans: NumberSpan[]): Intent {
     metric === "stock" || metric === "price" || metric === "credit" || metric === "customers" ? "all" : "today";
   const topic = reportMetrics.find(([report]) => report === metric)?.[1];
   const productQuery = metric === "price" || metric === "stock" || metric === "sales";
-  const item = productQuery && topic ? readProduct(words, spans, [topic, queryFiller, questions, moneyWords, quantityUnits]) : null;
+  const expenseCategory = metric === "expenses"
+    ? words.find((word) => /^(bijli|bijlee|bijly|electricity|بجلی|kiraya|keraya|rent|کرایہ)$/.test(word))
+    : undefined;
+  const item = expenseCategory ? normalizeLedgerItem(expenseCategory)
+    : productQuery && topic ? readProduct(words, spans, [topic, queryFiller, questions, moneyWords, quantityUnits]) : null;
   const party = metric === "credit" ? readName(words, spans, [creditWords, creditFiller, queryFiller, questions, moneyWords]) : null;
   return { kind: "query", metric, period, item, party, missing: (metric === "price" || metric === "stock") && item === null ? ["item"] : [] };
 }
@@ -195,7 +206,9 @@ function parse(text: string): Intent {
   const addsStock = has(words, stockAdd);
   const removesStock = has(words, stockRemove);
   const changesStock = has(words, stockWords) && (addsStock || removesStock || has(words, stockSet));
-  const isQuestion = has(words, questions) || /[?؟]/.test(text);
+  // "ادا کیا" is a completed payment; only that کیا is past tense, not "what?".
+  const questionWords = words.filter((word, index) => !(word === "کیا" && words[index - 1] === "ادا"));
+  const isQuestion = has(questionWords, questions) || /[?؟]/.test(text);
   if (isQuestion) {
     if (changesPrice || (changesStock && !has(words, queryFiller))) return { kind: "unsupported", missing: ["command"] };
     return query(words, spans);
@@ -208,7 +221,7 @@ function parse(text: string): Intent {
   }
   const entry = parseUtterance(text);
   if (entry.fields.type !== null) return { kind: "record_entry", entry };
-  if (has(words, priceWords) || has(words, stockWords) || has(words, profitWords) || has(words, salesWords) || has(words, customerWords)) {
+  if (has(words, priceWords) || has(words, stockWords) || has(words, profitWords) || has(words, salesWords) || has(words, customerWords) || has(words, expenseWords) || has(words, creditWords)) {
     return spans.length === 0 ? query(words, spans) : { kind: "unsupported", missing: ["command"] };
   }
   return { kind: "record_entry", entry };

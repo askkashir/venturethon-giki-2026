@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from "idb";
 import { normalizeLedgerItem } from "./parser";
+import { MAX_AMOUNT, type SaleCostSnapshot } from "./costing";
 import type { AddEntryOptions, Entry, NewEntry } from "./types";
 
 export interface Product {
@@ -17,6 +18,8 @@ export interface Product {
 interface StockMovement {
   item: string;
   delta: number;
+  /** Acquisition or sale-time unit cost, used to value an edit or reversal. */
+  unitCost?: number | null;
 }
 
 interface EntryStock {
@@ -29,7 +32,7 @@ type StoredProduct = Product & { countedAtRevision?: number };
 interface LedgerDatabase extends DBSchema {
   entries: {
     key: string;
-    value: Entry;
+    value: Entry & SaleCostSnapshot;
     indexes: { createdAt: number };
   };
   products: {
@@ -120,14 +123,25 @@ function withStockDelta(product: StoredProduct, delta: number): StoredProduct {
   return { ...product, stock: Math.max(0, stock), stockKnown: true };
 }
 
-function stockCandidate(entry: Entry): StockMovement | undefined {
+function withValuedDelta(product: StoredProduct, delta: number, unitCost: number | null | undefined): StoredProduct {
+  const next = withStockDelta(product, delta);
+  if (Math.abs(next.stock) < 1e-9 || delta === 0) return next;
+  // Unknown opening stock or unknown acquisition cost must not invent a weighted cost.
+  if (unitCost === null || (product.stock > 0 && product.cost == null)) return { ...next, cost: null };
+  if (unitCost === undefined) return next; // Legacy unvalued stock movement.
+  const value = (product.stock > 0 ? product.stock * (product.cost ?? 0) : 0) + delta * unitCost;
+  if (value < -1e-6) throw new Error("This correction would make inventory value negative. Check purchase costs first.");
+  return { ...next, cost: Math.max(0, value) / next.stock };
+}
+
+function stockCandidate(entry: Entry & SaleCostSnapshot): StockMovement | undefined {
   if (entry.source === "sample" || !entry.item || entry.qty === null || entry.qty <= 0 || !Number.isFinite(entry.qty)) {
     return undefined;
   }
   const item = productId(entry.item);
   if (!item) return undefined;
-  if (entry.type === "purchase") return { item, delta: entry.qty };
-  if (entry.type === "sale") return { item, delta: -entry.qty };
+  if (entry.type === "purchase") return { item, delta: entry.qty, unitCost: entry.total / entry.qty };
+  if (entry.type === "sale") return { item, delta: -entry.qty, unitCost: entry.costBasis };
   return undefined;
 }
 
@@ -146,11 +160,20 @@ async function replaceMovement(
   const next = candidate && revision > (newProduct?.countedAtRevision ?? 0) &&
     (candidate.delta > 0 || newProduct?.stockKnown) ? candidate : undefined;
   if (before && next && before.item === next.item && oldProduct) {
-    await products.put(withStockDelta(oldProduct, next.delta - before.delta));
+    // Apply net quantity/value together: editing a sale does not temporarily put all stock back.
+    const quantity = next.delta - before.delta;
+    const changed = withStockDelta(oldProduct, quantity);
+    if (changed.stock > 0 && before.unitCost !== undefined && next.unitCost !== undefined &&
+        before.unitCost !== null && next.unitCost !== null && oldProduct.cost != null) {
+      const value = oldProduct.stock * oldProduct.cost - before.delta * before.unitCost + next.delta * next.unitCost;
+      if (value < -1e-6) throw new Error("This correction would make inventory value negative. Check purchase costs first.");
+      changed.cost = Math.max(0, value) / changed.stock;
+    } else if (before.unitCost === null || next.unitCost === null) changed.cost = null;
+    await products.put(changed);
     return next;
   }
-  if (before && oldProduct) await products.put(withStockDelta(oldProduct, -before.delta));
-  if (next) await products.put(withStockDelta(newProduct ?? emptyProduct(next.item), next.delta));
+  if (before && oldProduct) await products.put(withValuedDelta(oldProduct, -before.delta, before.unitCost));
+  if (next) await products.put(withValuedDelta(newProduct ?? emptyProduct(next.item), next.delta, next.unitCost));
   return next;
 }
 
@@ -181,7 +204,7 @@ export async function getProduct(item: string): Promise<Product | undefined> {
 export async function setProductPrice(item: string, price: number): Promise<Product> {
   const id = productId(item);
   if (!id) throw new Error("Enter a product name.");
-  if (!Number.isSafeInteger(price) || price < 0) throw new Error("Enter a valid price in whole rupees.");
+  if (!Number.isSafeInteger(price) || price < 0 || price > MAX_AMOUNT) throw new Error("Enter a valid price in whole rupees.");
   return writeStock(async (transaction) => {
     const products = transaction.objectStore("products");
     const product = { ...(await products.get(id) ?? emptyProduct(id)), price };
@@ -193,7 +216,7 @@ export async function setProductPrice(item: string, price: number): Promise<Prod
 export async function setProductCost(item: string, cost: number): Promise<Product> {
   const id = productId(item);
   if (!id) throw new Error("Enter a product name.");
-  if (!Number.isSafeInteger(cost) || cost < 0) throw new Error("Enter a valid cost in whole rupees.");
+  if (!Number.isFinite(cost) || cost < 0 || cost > MAX_AMOUNT) throw new Error("Enter a valid cost, at most 1 crore rupees.");
   return writeStock(async (transaction) => {
     const products = transaction.objectStore("products");
     const product = { ...(await products.get(id) ?? emptyProduct(id)), cost };
@@ -229,12 +252,63 @@ export async function setProductStock(item: string, stock: number): Promise<Prod
   });
 }
 
+/** Store boundary validation also protects typed edits and voice confirmation. */
+function validateEntry(entry: NewEntry): void {
+  if (!Number.isSafeInteger(entry.total) || entry.total <= 0 || entry.total > MAX_AMOUNT) {
+    throw new Error("Enter a positive whole-rupee amount, at most 1 crore.");
+  }
+  if (entry.qty !== null && (!Number.isFinite(entry.qty) || entry.qty <= 0 || entry.qty > Number.MAX_SAFE_INTEGER)) {
+    throw new Error("Enter a valid quantity.");
+  }
+  if (entry.unitPrice !== null && (!Number.isFinite(entry.unitPrice) || entry.unitPrice < 0 || entry.unitPrice > MAX_AMOUNT)) {
+    throw new Error("Enter a valid unit price, at most 1 crore.");
+  }
+}
+
+async function snapshotSaleCost(transaction: StockTransaction, entry: Entry & SaleCostSnapshot): Promise<void> {
+  if (entry.type !== "sale") return;
+  const product = entry.item ? await transaction.objectStore("products").get(productId(entry.item)) : undefined;
+  entry.costBasis = product?.cost ?? null;
+}
+
+/** Add a priced stock delivery without creating a ledger expense. To record payment, use a purchase entry. */
+export async function restockProduct(item: string, qty: number, unitCost: number): Promise<Product> {
+  const id = productId(item);
+  if (!id) throw new Error("Enter a product name.");
+  if (!Number.isFinite(qty) || qty <= 0 || qty > Number.MAX_SAFE_INTEGER) throw new Error("Enter a valid restock quantity.");
+  if (!Number.isFinite(unitCost) || unitCost < 0 || unitCost > MAX_AMOUNT || qty * unitCost > MAX_AMOUNT) {
+    throw new Error("Enter a valid stock delivery cost, at most 1 crore.");
+  }
+  return writeStock(async (transaction) => {
+    const products = transaction.objectStore("products");
+    const current = await products.get(id) ?? emptyProduct(id);
+    const product = withValuedDelta(current, qty, unitCost);
+    await products.put(product);
+    return publicProduct(product);
+  });
+}
+
+export async function getDefaultMarkupPercent(): Promise<number> {
+  const db = await database();
+  return await db.get("inventoryMetadata", "defaultMarkupPercent") ?? 0;
+}
+
+export async function setDefaultMarkupPercent(percent: number): Promise<void> {
+  if (!Number.isFinite(percent) || percent < 0 || percent > 10_000) throw new Error("Enter a profit percentage between 0 and 10,000.");
+  await writeStock(async (transaction) => {
+    await transaction.objectStore("inventoryMetadata").put(percent, "defaultMarkupPercent");
+  });
+}
+
 export async function addEntry(input: NewEntry, options: AddEntryOptions = {}): Promise<Entry> {
   const now = Date.now();
   const createdAt = Math.min(options.createdAt ?? now, now);
-  const entry: Entry = { ...input, id: crypto.randomUUID(), createdAt };
+  if (!Number.isFinite(createdAt)) throw new Error("Enter a valid entry date.");
+  validateEntry(input);
+  const entry: Entry & SaleCostSnapshot = { ...input, id: crypto.randomUUID(), createdAt };
   return writeStock(async (transaction) => {
     if (entry.source !== "sample") {
+      await snapshotSaleCost(transaction, entry);
       const revision = await nextInventoryRevision(transaction);
       const movement = await replaceMovement(transaction, revision, undefined, stockCandidate(entry));
       await transaction.objectStore("stockMovements").add({ revision, movement }, entry.id);
@@ -249,10 +323,16 @@ export async function updateEntry(id: string, patch: Partial<NewEntry>): Promise
     const entries = transaction.objectStore("entries");
     const current = await entries.get(id);
     if (!current) throw new Error(`Entry ${id} not found`);
-    const updated = { ...current, ...patch, id: current.id, createdAt: current.createdAt };
+    const updated: Entry & SaleCostSnapshot = { ...current, ...patch, id: current.id, createdAt: current.createdAt };
+    validateEntry(updated);
+    // Price/quantity corrections keep the original cost. Moving a sale to a new product takes that product's cost.
+    if (updated.type === "sale" && updated.source !== "sample" &&
+        (current.type !== "sale" || productId(current.item ?? "") !== productId(updated.item ?? ""))) {
+      await snapshotSaleCost(transaction, updated);
+    }
     const previousCandidate = stockCandidate(current);
     const nextCandidate = stockCandidate(updated);
-    const sameMovement = previousCandidate?.item === nextCandidate?.item && previousCandidate?.delta === nextCandidate?.delta;
+    const sameMovement = previousCandidate?.item === nextCandidate?.item && previousCandidate?.delta === nextCandidate?.delta && previousCandidate?.unitCost === nextCandidate?.unitCost;
     if (!sameMovement) {
       const movements = transaction.objectStore("stockMovements");
       const stock = await movements.get(id);

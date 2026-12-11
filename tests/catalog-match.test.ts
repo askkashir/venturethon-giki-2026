@@ -72,3 +72,15 @@ describe("each versus total", () => {
     expect(parseWithCatalog("5 red mat becha 700 each", catalog).fields).toMatchObject({ qty: 5, total: 3500, unitPrice: 700 });
   });
 });
+
+
+it("does not invent a sale when only product and quantity were spoken", () => {
+  const result = parseWithCatalog("red mat 2", catalog);
+  expect(result.fields.type).toBeNull();
+  expect(result.missing).toContain("type");
+});
+
+it("explicit total wins even when it equals the product unit price", () => {
+  expect(parseWithCatalog("red mat 5 beche total 600", catalog).fields).toMatchObject({qty:5,total:600,unitPrice:120});
+  expect(parseWithCatalog("red mat 5 beche 700 per piece", catalog).fields).toMatchObject({qty:5,total:3500,unitPrice:700});
+});

@@ -1,3 +1,4 @@
+import type { SaleCostSnapshot } from "./costing";
 import type { CreditBalance, DaySummary, Entry, ItemProfit, WeekReport } from "./types";
 
 const dayKey = (date: Date) =>
@@ -30,8 +31,9 @@ function saleProfits(entries: Entry[], costs?: CostMap): Map<Entry, number> {
     if (entry.type === "purchase" && entry.unitPrice !== null) {
       purchases.set(key, entry.unitPrice);
     } else if (entry.type === "sale" && entry.qty !== null) {
-      const cost = purchases.get(key);
-      if (cost !== undefined) profits.set(entry, entry.total - entry.qty * cost);
+      const saved = entry as Entry & SaleCostSnapshot;
+      const cost = Object.prototype.hasOwnProperty.call(saved, "costBasis") ? saved.costBasis : purchases.get(key);
+      if (cost != null) profits.set(entry, entry.total - entry.qty * cost);
     }
   }
   return profits;

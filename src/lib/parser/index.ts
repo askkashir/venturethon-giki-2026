@@ -4,12 +4,12 @@ import { findNumbers, normalizeWord, type NumberSpan } from "./numbers";
 
 const sales = new Set("becha beche bechi bechein becheen bechiin bika bikay bikey sold بیچا بیچے بیچی بیچیں بیچین بیچ بکا بکے بکی بکیں".split(" "));
 const purchases = new Set("khareeda khareede khareedi kharida kharide kharidi liya liye leen mangwaya mangwaye mangwai bought خریدا خریدے خریدی خریدیں لیا لیے منگوایا منگوائے منگوائی".split(" "));
-const expenses = new Set("kharcha kharch kiraya keraya bill bijli electricity rent خرچہ خرچا خرچ کرایہ بل بجلی".split(" "));
-const credit = new Set("udhaar udhar ادھار".split(" "));
+const expenses = new Set("expense expenses expens kharcha kharch kharchay kharche kiraya keraya bill bijli bijlee bijly electricity rent خرچہ خرچا خرچ اخراجات ایکسپینس ایکسپنس کرایہ بل بجلی".split(" "));
+const credit = new Set("udhaar udhar credit قرض ادھار".split(" "));
 const repayments = new Set("wapas wapis واپس".split(" "));
 const connectors = new Set("ka ke ki kay ko ne mein main pe par se aur for of کا کے کی کو نے میں پہ پر سے اور".split(" "));
 const money = new Set("rs pkr rupee rupees rupay rupaye rupye paisay paise روپے روپیہ روپیے روپئے پیسے".split(" "));
-const payments = new Set("diya diye die di dee diyee diyaay paid ada payment دیا دی دیے دیئے ادا".split(" "));
+const payments = new Set("diya diye die di dee diyee diyaay paid gave given give ada payment دیا دی دیے دیئے ادا".split(" "));
 const pieceWords = new Set("piece pieces pcs pc پیس عدد".split(" "));
 const unitByWord = new Map([
   ["kilo", "kg"], ["kg", "kg"], ["kilogram", "kg"], ["کلو", "kg"], ["کلوگرام", "kg"],
@@ -26,7 +26,7 @@ const itemAliases: Array<[string, string[]]> = [
   ["topi", ["topi", "topiyan", "topian", "ٹوپی", "ٹوپیاں", "ٹوپیا"]],
   ["crochet bag", ["crochet bag", "crochet bags", "کروشیہ بیگ", "کروشیا بیگ", "کروشیے بیگ", "کروشی بیگ"]],
   ["rent", ["rent", "kiraya", "keraya", "کرایہ"]],
-  ["electricity", ["electricity", "bijli", "بجلی"]],
+  ["electricity", ["electricity", "bijli", "bijlee", "bijly", "بجلی"]],
   ["carpet", ["carpet", "carpets", "کارپٹ", "کارپٹس", "قالین"]],
   ["rice", ["rice", "chawal", "چاول"]],
   ["milk", ["milk", "doodh", "دودھ"]],
@@ -50,13 +50,15 @@ export function normalizeLedgerItem(text: string): string {
 }
 
 function entryType(words: string[]): EntryType | null {
-  if (words.some((word) => repayments.has(word)) ||
+  // A utility bill is an expense even when paid with "ادا کیا".
+  if (words.some((word) => expenses.has(word))) return "expense";
+  if ((words.some((word) => credit.has(word)) && words.some((word) => /^(received|repaid|returned)$/.test(word))) ||
+      words.some((word) => repayments.has(word)) ||
       words.some((word, index) => word === "ada" || word === "ادا"
         ? words.slice(index + 1).some((next) => /^(kiye|kiay|kia|kiya|کیے|کئے|کیا)$/.test(next))
         : false)) return "credit_received";
   if (words.some((word, index) => credit.has(word) &&
-      (words.some((next) => payments.has(next)) || ["pe", "par", "پہ", "پر"].includes(words[index + 1])))) return "credit_given";
-  if (words.some((word) => expenses.has(word))) return "expense";
+      (words.some((next) => payments.has(next)) || words.some((next) => /^(ko|کو)$/.test(next)) || ["pe", "par", "پہ", "پر"].includes(words[index + 1])))) return "credit_given";
   if (words.some((word) => sales.has(word))) return "sale";
   if (words.some((word) => purchases.has(word))) return "purchase";
   return null;
@@ -71,9 +73,20 @@ function isFiller(word: string): boolean {
 
 function getParty(words: string[], spans: NumberSpan[]): string | null {
   const marker = words.findIndex((word, index) => index > 0 &&
-    /^(ko|ne|کو|نے)$/.test(word) && !isFiller(words[index - 1]) &&
+    /^(ko|ne|se|کو|نے|سے)$/.test(word) && !isFiller(words[index - 1]) &&
     !spans.some((span) => span.start <= index - 1 && index - 1 < span.end));
-  if (marker < 1) return null;
+  if (marker < 1) {
+    // English credit names need an explicit relation; a loose noun must not become a person.
+    const englishMarker = words.findIndex((word) => /^(to|from)$/.test(word));
+    const gave = words.findIndex((word) => /^(gave|give)$/.test(word));
+    const creditAt = words.findIndex((word) => credit.has(word));
+    const candidates = englishMarker >= 0 ? words.slice(englishMarker + 1)
+      : gave >= 0 && creditAt > gave ? words.slice(gave + 1, creditAt) : [];
+    const nameWords = candidates.filter((word) => !isFiller(word) && !/^-?\d/.test(word));
+    if (!nameWords.length || nameWords.length > 4) return null;
+    const name = nameWords.join(" ");
+    return canonicalParty(name).replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+  }
   let start = marker - 1;
   while (start > 0 && !isFiller(words[start - 1]) &&
     !spans.some((span) => span.start <= start - 1 && start - 1 < span.end)) start--;

@@ -1,5 +1,25 @@
 # Core notes
 
+## Round 3 — current integration contract (12 December)
+
+Raja requested live product updates, weighted cost, default profit percentage, below-cost warnings, and expense/credit robustness. These additions supersede the earlier pause. The existing Shruti Urdu model and decoder stay unchanged; no LLM or cloud service is added.
+
+### Requests to Claude — UI work you can start now
+
+- Merge `origin/core` after the Round 3 push. Core files remain Codex-owned; screens/hooks/settings remain Claude-owned.
+- Add default profit percentage to the product/admin panel using `getDefaultMarkupPercent()` and `setDefaultMarkupPercent(percent)` from `store`. It starts at zero until the shopkeeper chooses it. Use `priceFromMarkup(cost, percent)` from `costing` as an explicit suggested selling price, without overwriting an existing selling price silently. Cost 400 with 20% markup suggests 480.
+- Use `saleMargin(product.cost, qty, actualTotal)` from `costing` in EntrySheet and update it whenever the user edits quantity or total. Show `profit`, `markupPercent` (profit / cost), and `marginPercent` (profit / sales). Cost 400 sold at 500 means profit 100, 25% on cost, 20% of sales. When `belowCost` is true show a visible warning and the loss; still allow the sale. Unknown cost stays unknown. The POS reply also includes this explanation, but current page.tsx discards the message when opening EntrySheet, so the sheet needs its own display.
+- For a stock delivery with a new purchase price use `restockProduct(item, qty, unitCost)` instead of `setProductCost` followed by `adjustStock`. It atomically weights remaining stock and new cost (10 at 100 plus 10 at 200 becomes 20 at 150). It does not create a payment entry; use `addEntry` with type purchase if the delivery/payment should appear in the ledger. `setProductCost` remains an explicit manual correction of the whole current cost.
+- Live-view inspection: `useProducts` already subscribes and page summary/report depend on products. ProductSheet retains the selected Product and initializes fields once, so a sheet opened before another change can retain stale values. Keep dirty edits safe but synchronize untouched fields with the current product. Add a request generation guard in useProducts/useEntries if needed so an earlier read cannot replace a newer result. Browser results will be appended below after testing.
+- Real sales now save an additive internal `costBasis` snapshot, so future restocks/cost edits do not rewrite realized profit. Shared `types.ts` remains unchanged; legacy entries retain the prior historical fallback. Avoid reconstructing entries with a fixed field whitelist when exporting/importing if snapshots must survive.
+- Show core save errors and retain the draft. Store now rejects amounts above 1 crore atomically, including voice confirmation. A sale above known stock is flagged before voice confirmation. A below-cost sale is allowed.
+
+### Verification
+
+Round 3 core: TypeScript check, all 234 tests, and the production static build passed. Phrase coverage now includes 63 session cases for product variants, Urdu numbers/fractions, restocks, each versus total, expenses, credit and safe refusals. Regression tests first reproduced the total-multiplication and unsafe-confirmation failures. Four recorder tests cover preserving the final chunk and refusing truncated/interrupted capture. No model/decoder/filter change or dependency addition was made.
+
+Data tests cover weighted acquisition cost, original sale-cost snapshots, below-cost sales, purchase correction/undo, sample isolation, failed IndexedDB write rollback (ledger, stock, cost, notifications), stock limits and the 1-crore ceiling. Existing store subscription tests observe committed stock/cost changes without a refresh. Browser/offline measurements will be appended after testing. Do not interpret these tests as completed UI work or measured physical speech accuracy.
+
 ## Approved contract
 
 - Raja approved `AddEntryOptions.createdAt` at 02:05 PKT for the UI's sample week. The supplied `main` snapshot includes the shared type. Keep a past timestamp, clamp a future timestamp to now, and default to now when omitted.

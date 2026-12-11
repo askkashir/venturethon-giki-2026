@@ -11,6 +11,8 @@ beforeEach(async () => {
     await setProductStock(d.item, d.stock);
     await setProductCost(d.item, d.cost);
   }
+  await setProductPrice("suit", 1500);
+  await setProductStock("suit", 20);
 });
 
 const say = async (text: string) => createPosSession().handle(text, "voice");
@@ -31,6 +33,46 @@ describe("phrases a shopkeeper really says", () => {
     ["احمد کو ڈھائی ہزار ادھار دیے", "entry", /Credit given, Ahmed, Rs 2,500/],
     ["کس کا ادھار باقی ہے", "answer", /outstanding credit/],
     ["بجلی کا بل دو ہزار", "entry", /Expense, electricity, Rs 2,000/],
+    ["بلیک کارپیٹ دو بیچے دو ہزار", "entry", /Sale, 2 black carpet, Rs 2,000/],
+    ["دو کالے قالین بیچے دو ہزار", "entry", /Sale, 2 black carpet, Rs 2,000/],
+    ["two black carpets sold for 2000", "entry", /Sale, 2 black carpet, Rs 2,000/],
+    ["دو کالے ڈبے بیچے سات سو", "entry", /Sale, 2 black box, Rs 700/],
+    ["2 kaalay dabbay beche 700", "entry", /Sale, 2 black box, Rs 700/],
+    ["دو چار لیٹر ڈبے بیچے نو سو", "entry", /Sale, 2 4 liter box, Rs 900/],
+    ["two four litre boxes sold for 900", "entry", /Sale, 2 4 liter box, Rs 900/],
+    ["دو سٹیل بوٹل بیچے سولہ سو", "entry", /Sale, 2 steel bottle, Rs 1,600/],
+    ["2 steel bottles sold for 1600", "entry", /Sale, 2 steel bottle, Rs 1,600/],
+    ["دو لال چٹائیاں بیچے بارہ سو", "entry", /Sale, 2 red mat, Rs 1,200/],
+    ["two red mats sold for 1200", "entry", /Sale, 2 red mat, Rs 1,200/],
+    ["دو سفید بالٹیاں بیچے چھ سو", "entry", /Sale, 2 white bucket, Rs 600/],
+    ["two white buckets sold for 600", "entry", /Sale, 2 white bucket, Rs 600/],
+    ["سفید بالٹی کی قیمت ڈیڑھ سو کر دو", "confirmation", /white bucket.*Rs 150/],
+    ["بلیک کارپٹ کی قیمت ساڑھے تین ہزار کر دو", "confirmation", /black carpet.*Rs 3,500/],
+    ["red mat 5 beche total 600", "entry", /Sale, 5 red mat, Rs 600/],
+    ["پانچ ریڈ میٹ بیچے کل چھ سو", "entry", /Sale, 5 red mat, Rs 600/],
+    ["red mat 5 beche 700 per piece", "entry", /Sale, 5 red mat, Rs 3,500/],
+    ["red mat das aur aa gaye", "confirmation", /Add 10 units of red mat/],
+    ["red mat ka naya maal aaya 10", "confirmation", /Add 10 units of red mat/],
+    ["ریڈ میٹ کا نیا مال آیا دس", "confirmation", /Add 10 units of red mat/],
+    ["4 liter box das aur aaye", "confirmation", /Add 10 units of 4 liter box/],
+    ["بجلی کا خرچہ دو ہزار روپے", "entry", /Expense, electricity, Rs 2,000/],
+    ["bijlee ka kharch 2000", "entry", /Expense, electricity, Rs 2,000/],
+    ["electricity expense 2000 rupees", "entry", /Expense, electricity, Rs 2,000/],
+    ["بجلی کا بل دو ہزار ادا کیا", "entry", /Expense, electricity, Rs 2,000/],
+    ["احمد کو دو ہزار ادھار", "entry", /Credit given, Ahmed, Rs 2,000/],
+    ["Ahmed ko credit diya 2000", "entry", /Credit given, Ahmed, Rs 2,000/],
+    ["gave Ahmed credit 2000", "entry", /Credit given, Ahmed, Rs 2,000/],
+    ["Ahmed se 500 udhaar wapas mile", "entry", /Credit received, Ahmed, Rs 500/],
+    ["mera expense kya hai", "answer", /expenses: Rs 0/],
+    ["میرے اخراجات کتنے ہیں", "answer", /expenses: Rs 0/],
+    ["bijli ka bill kitna hai", "answer", /expenses: Rs 0/],
+    ["بجلی کا بل کتنا ہے", "answer", /expenses: Rs 0/],
+    ["تین سوٹس بیچے پینتالیس سو", "entry", /Sale, 3 suit, Rs 4,500/],
+    ["three suits sold for 4500", "entry", /Sale, 3 suit, Rs 4,500/],
+    ["suit ki qeemat dedh sau kar do", "confirmation", /suit.*Rs 150/],
+    ["suit ki qeemat saarhe teen hazaar kar do", "confirmation", /suit.*Rs 3,500/],
+    ["credit given to Ahmed 2000", "entry", /Credit given, Ahmed, Rs 2,000/],
+    ["received credit from Ahmed 500", "entry", /Credit received, Ahmed, Rs 500/],
   ];
   for (const [text, kind, message] of cases) {
     it(text, async () => {
@@ -52,5 +94,18 @@ describe("phrases a shopkeeper really says", () => {
     expect((await pos.handle("haan", "voice")).kind).toBe("saved");
     const r = await say("احمد کا کتنا ادھار ہے");
     expect("message" in r && r.message.en).toMatch(/Ahmed's credit balance is Rs 2,500/);
+  });
+});
+
+
+describe("queries and unclear voice never save", () => {
+  it.each([
+    "did I sell 2 black box for 700?", "kya 2 red mat beche 1200", "red mat ki price 700 mat karo",
+    "احمد کو دو ہزار ادھار نہیں دیا", "بجلی کا بل دو ہزار نہیں دیا", "red mat 2", "بجلی",
+  ])("keeps %s read-only or incomplete", async (text) => {
+    const pos = createPosSession();
+    const reply = await pos.handle(text);
+    expect(reply.kind !== "entry" || !reply.canConfirmByVoice).toBe(true);
+    expect((await pos.handle("haan")).kind).not.toBe("saved");
   });
 });

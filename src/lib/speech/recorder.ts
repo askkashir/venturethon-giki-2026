@@ -60,6 +60,12 @@ async function openRecording(): Promise<void> {
       current.failure = new Error("The microphone recorder stopped unexpectedly.");
       current.resolveStopped();
     };
+    for (const track of stream.getAudioTracks()) {
+      track.addEventListener("ended", () => {
+        current.failure = new Error("The microphone stopped before recording finished.");
+        current.resolveStopped();
+      }, { once: true });
+    }
     source.connect(node).connect(muted).connect(context.destination);
     recording = current;
   } catch (error) {
@@ -93,9 +99,11 @@ async function finishRecording(): Promise<Float32Array> {
       current.node.port.postMessage("stop");
       await Promise.race([
         current.stopped,
-        new Promise<void>((resolve) => { timeout = setTimeout(resolve, 500); }),
+        new Promise<never>((_resolve, reject) => {
+          timeout = setTimeout(() => reject(new Error("The recording did not finish. Please try again.")), 500);
+        }),
       ]);
-    }
+    } else throw new Error("The microphone was interrupted before recording finished.");
     if (current.failure) throw current.failure;
   } finally {
     clearTimeout(timeout);
