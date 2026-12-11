@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+/* Design tokens. Placeholder values; the design pass sets the final palette. */
+:root {
+  --paper: #f6f1e7;
+  --ink: #1d1b17;
+  --muted: #6b645a;
+  --in: #1f6b45;
+  --out: #a8402c;
+  --credit: #9a6a12;
+  --line: #ddd3c2;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-in: var(--in);
+  --color-out: var(--out);
+  --color-credit: var(--credit);
+  --color-line: var(--line);
+  --font-urdu: var(--font-urdu);
+  --font-sans: var(--font-sans);
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+:lang(ur) {
+  font-family: var(--font-urdu), serif;
+  line-height: 2.1;
+}

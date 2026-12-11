@@ -15,7 +15,10 @@ GPT/Codex read the same rules. Edit this file, never a copy.
   sentence, known weakness, credits). Drafts live in `docs/SUBMISSION.md`.
 
 ## Status
-- Idea: **not chosen yet**. No app code exists. When the idea arrives, refine this plan first.
+- Idea: **Bolta Khata**, a fully offline voice ledger for small shopkeepers. Full spec:
+  `docs/SPEC.md`. Speech model test: `docs/spike-offline-speech.md`.
+- Two agents build in parallel: Claude (UI, branch `main`) and Codex/GPT (core, branch
+  `core`). Who owns which files and how we sync: see "Two-agent build" below and `docs/CODEX.md`.
 - Owner: Raja directs and decides. Agents write the code.
 
 ## Product rules (apply to every idea)
@@ -33,29 +36,35 @@ GPT/Codex read the same rules. Edit this file, never a copy.
 ## Tech stack (minimal; reason for each)
 | Part | Choice | Why |
 |---|---|---|
-| App | Next.js (App Router) + TypeScript | One project for pages and server routes; keys stay on the server; Raja's default. |
+| App | Next.js (App Router) + TypeScript, **static export** (`output: "export"`) | No server at all: every part runs in the browser, so it works offline and deploys as static files. |
 | Styling | Tailwind CSS v4 + CSS variables for design tokens | Fast to write; tokens keep the look consistent. No component kit: shadcn defaults read as a template. |
-| AI | Anthropic SDK (`@anthropic-ai/sdk`), server-side only | Strong Urdu and Roman Urdu; structured outputs give validated JSON. Model choice is a decision for Raja (see below). |
-| Voice (only if the idea needs it) | Decide with the idea: Uplift AI (Pakistani, Urdu/Punjabi/Balochi voices), ElevenLabs, Deepgram or Soniox; browser Web Speech API as fallback | Claude does not do speech. Test the chosen API in the first 30 minutes of building. |
-| Data | None by default; device storage (IndexedDB/localStorage). Supabase Postgres only if the idea needs shared data | No accounts, private by default, works offline. |
-| Validation | Zod on every API input and every AI output | Bad input and malformed AI output fail safely. |
-| Offline | Hand-written service worker caching the app shell + demo samples | Works on weak networks; no extra library. |
-| Tests | Vitest for core logic; one Playwright smoke test of the main flow with AI mocked, if time | Proves the main flow without spending API credit. |
-| Deploy | Vercel | Zero-config for Next.js, QR code lets judges try it on their own phone. Coolify VPS is slower to set up for 6 hours. |
+| AI | On-device Urdu speech-to-text (ONNX model via `onnxruntime-web`, Transformers.js as fallback) in a Web Worker | Works with no internet and no API cost. No cloud AI and no Claude inside the product. |
+| Understanding the sentence | Rule-based TypeScript parser (Urdu script + Roman Urdu numbers, action words, units, names) | Fast, offline, testable; a confirm card catches mistakes. |
+| Data | IndexedDB on the device via `idb` | No accounts, private by default, works offline. |
+| Offline | Hand-written service worker caching app shell, samples and model files | Works with no network; no extra library. |
+| Showcase animation | GSAP + Lenis, imported **only** on the showcase route `/` | Rich presentation page without slowing the real app `/app`. |
+| Tests | Vitest for parser, ledger and store | Proves the core without a browser. |
+| Deploy | Vercel (static) | Zero-config; QR code lets judges try it on their own phone. |
 | Package manager | npm | Already installed; nothing extra. |
 
-App AI model (Raja decides once the idea is known): `claude-opus-5-5` at low effort is the
-default for quality; `claude-haiku-5-5` is far faster and cheaper, which suits a live table
-demo and the affordability story. Do not switch models without his word.
-
 ## Security and reliability (must hold)
-- Secrets only in `.env.local` and Vercel env vars. `.env.example` lists key names only.
-- All AI and speech calls go through server routes. The browser never sees a key.
-- Every route: Zod-validated input, max payload size, 20 s timeout, friendly error in the
-  user's language, and a fallback (retry button, cached sample, or text input instead of voice).
-- Simple per-IP rate limit on AI routes so a busy table cannot burn the budget.
-- Treat user text as data in prompts; validate AI output against a schema before showing it.
-- Store no personal data on a server. Shared phones: offer "clear my data".
+- No keys and no server routes exist; nothing secret ships to the browser. `.env*` is never committed.
+- The user's entries never leave the device. Offer "clear my data" for shared phones.
+- Treat transcripts as untrusted text: the parser never evaluates it; show it as text, not HTML.
+- Every async step (mic, model load, transcribe, save) has a visible state, a friendly error in
+  the user's language, and a fallback: "Type instead" when the mic or model fails, demo samples
+  when nothing else works.
+
+## Two-agent build (Claude + Codex)
+| Agent | Branch | Owns (writes only here) |
+|---|---|---|
+| Claude | `main` | `src/app/**`, `src/components/**`, `src/content/**`, `src/hooks/**`, `src/lib/types.ts`, styles, fonts, config files, `package.json`, README, ARCHITECTURE, AGENTS, HANDOFF, `docs/SPEC.md`, `docs/SUBMISSION.md`, `docs/CODEX*.md` |
+| Codex | `core` | `src/lib/**` except `types.ts`, `public/sw.js`, `public/samples/**`, `public/models/**`, `tests/**`, `docs/CORE-NOTES.md` |
+- The contract is `src/lib/types.ts` plus the exported function signatures in the stub modules.
+  Changing either needs a note in `docs/CORE-NOTES.md` and Raja's OK.
+- Codex may add a dependency with `npm install`; it says so in the commit body.
+- Codex pushes `core` after every chunk; Claude merges `core` into `main` after testing.
+  Sync points: 02:30, 03:10, 03:45 PKT. Details: `docs/CODEX.md`.
 
 ## Barrier constraints (pick the ones that fit the idea)
 - **Low-end devices:** design for a 360 x 640 Android screen, 2-3 GB RAM. First-load JS under
@@ -94,8 +103,8 @@ Installed globally on Raja's laptop (Dec 12). Use only these during the event:
 - **hallmark** (kickoff only): deal three directions, Raja picks one in 10 minutes. Then
   impeccable owns the design rules, so the two never conflict.
 - **unslop** (optional, once): a final redline pass on the hero screen if it still looks generated.
-- Not used: apple-design (built for Apple platforms; our users are on Android browsers) and
-  ui-ux-pro-max (catalog of generic styles; pulls toward templates).
+- apple-design: only its clarity and touch-target rules, for the app `/app`.
+- Not used: ui-ux-pro-max (catalog of generic styles; pulls toward templates).
 - **gstack** (installed with the `gstack-` prefix): `/gstack-office-hours` for 15 minutes when
   the idea arrives, to sharpen who, barrier and value; `/gstack-review` before committing the
   AI route and any security-sensitive chunk. Skipped: `/gstack-ship` (no PR flow), the long
@@ -137,7 +146,6 @@ Installed globally on Raja's laptop (Dec 12). Use only these during the event:
   leftover `console.log`.
 - Never print secret values; key names only.
 
-## If you are GPT/Codex on the backup laptop
-Read `HANDOFF.md` and continue from "Next". The skills above are not installed there; the
-rules in this file are enough. Optional installs: `npx impeccable install --providers=codex`,
-`npx skills add nutlope/hallmark -g -a codex`.
+## If you are GPT/Codex
+Read `docs/CODEX.md` first: it is your full brief (tasks, files, contracts, git rules).
+The skills listed above are Claude's; the rules in this file are enough for you.
