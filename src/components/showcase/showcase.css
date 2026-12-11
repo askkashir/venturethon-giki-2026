@@ -1,0 +1,300 @@
+/* Showcase world: a Pakistani mobile-load scratch card, read at laptop size.
+   Marigold card stock, black print, one chili red for the stamp, silver foil.
+   Scoped under .sc so nothing leaks into /app. */
+
+.sc {
+  --sc-card: #f3b21b;
+  --sc-card-deep: #e6a40c;
+  --sc-ink: #17140f;
+  --sc-ink-soft: #3d3220;
+  --sc-paper: #fbf8f1;
+  --sc-paper-line: #ddd6c6;
+  --sc-paper-soft: #5d5443;
+  --sc-chili: #c22818;
+  --sc-night: #17140f;
+  --sc-on-night: #f1ebdd;
+  --sc-on-night-soft: #b9b09f;
+  --sc-night-line: #3a3428;
+  --sc-in: #8fd6a4;
+  --sc-out: #ff9a85;
+  --sc-credit: #f3b21b;
+  --sc-hole: rgba(23, 20, 15, 0.9);
+
+  background: var(--sc-card);
+  color: var(--sc-ink);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.sc ::selection { background: var(--sc-ink); color: var(--sc-card); }
+.sc a:focus-visible,
+.sc button:focus-visible { outline: 3px solid var(--sc-ink); outline-offset: 4px; }
+.sc-night a:focus-visible, .sc-night button:focus-visible { outline-color: var(--sc-card); }
+
+/* Type voices */
+.sc-display {
+  font-family: var(--font-sc), var(--font-sans), sans-serif;
+  font-weight: 800;
+  font-stretch: 72%;
+  font-variation-settings: "wdth" 72;
+  text-transform: uppercase;
+  line-height: 0.92;
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+}
+.sc-ur { font-family: var(--font-urdu), serif; line-height: 2.05; }
+.sc-label {
+  font-family: var(--font-sc), var(--font-sans), sans-serif;
+  font-weight: 700;
+  font-stretch: 80%;
+  font-variation-settings: "wdth" 80;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.8125rem;
+}
+
+.sc-wrap { max-width: 1320px; margin: 0 auto; padding: 0 56px; }
+
+/* Perforation: a row of punched holes between card parts */
+.sc-perf {
+  height: 16px;
+  background: radial-gradient(circle at center, var(--sc-hole) 3.6px, transparent 4.2px) 0 50% / 18px 16px repeat-x;
+}
+
+/* Primary action: black print on the card, like the card's own "recharge" block */
+.sc-cta {
+  display: inline-flex; align-items: center; gap: 12px;
+  min-height: 60px; padding: 0 28px;
+  background: var(--sc-ink); color: var(--sc-card);
+  border-radius: 6px;
+  font-family: var(--font-sc), var(--font-sans), sans-serif;
+  font-weight: 800; font-stretch: 78%; font-variation-settings: "wdth" 78;
+  text-transform: uppercase; font-size: 1.25rem; letter-spacing: 0.02em;
+  text-decoration: none;
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms;
+}
+.sc-cta:hover { transform: translateY(-2px); background: #000; }
+.sc-cta:active { transform: translateY(0); }
+.sc-cta svg { transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1); }
+.sc-cta:hover svg { transform: translate(2px, -2px); }
+.sc-cta--big { min-height: 76px; font-size: 1.75rem; padding: 0 40px; }
+.sc-night .sc-cta { background: var(--sc-card); color: var(--sc-ink); }
+
+/* ---------- Card front (hero) ---------- */
+.sc-front { min-height: 100svh; display: flex; flex-direction: column; padding: 36px 0 28px; }
+.sc-front > .sc-wrap { flex: 1; display: flex; flex-direction: column; width: 100%; }
+
+.sc-top { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 24px; }
+.sc-brand { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; }
+.sc-wordmark { font-size: 2.25rem; line-height: 1; }
+.sc-brand-ur { font-size: 1.5rem; line-height: 1.6; }
+.sc-tagline { margin-top: 10px; color: var(--sc-ink-soft); }
+
+.sc-value { display: flex; align-items: flex-start; gap: 14px; text-align: right; }
+.sc-value-num { font-size: 7.5rem; line-height: 0.8; text-transform: none; }
+.sc-value-meta { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; text-align: left; }
+.sc-value-meta .sc-label { font-size: 1rem; }
+.sc-value-meta span + span { color: var(--sc-ink-soft); font-size: 0.8125rem; }
+
+.sc-mast {
+  display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: end; gap: 40px; margin-top: 28px;
+}
+.sc-h1 { font-size: clamp(3.5rem, 6.4vw, 6rem); }
+.sc-h1-ur { font-size: clamp(2.25rem, 3.6vw, 3.4rem); text-align: right; margin-bottom: -0.35em; }
+
+/* The scratch strip */
+.sc-ticket { margin-top: 30px; }
+.sc-said {
+  display: flex; align-items: center; gap: 20px;
+  padding: 14px 0 12px;
+  border-top: 2px solid var(--sc-ink);
+}
+.sc-play {
+  display: inline-flex; align-items: center; gap: 10px;
+  min-height: 48px; padding: 0 18px 0 14px;
+  border: 2px solid var(--sc-ink); border-radius: 6px;
+  background: transparent; color: var(--sc-ink); cursor: pointer;
+  font-family: var(--font-sc), var(--font-sans), sans-serif; font-weight: 800;
+  font-stretch: 80%; font-variation-settings: "wdth" 80;
+  text-transform: uppercase; font-size: 0.95rem; letter-spacing: 0.03em;
+  transition: background-color 140ms, color 140ms;
+}
+.sc-play:hover { background: var(--sc-ink); color: var(--sc-card); }
+.sc-play:disabled { opacity: 0.55; cursor: default; }
+.sc-play:disabled:hover { background: transparent; color: var(--sc-ink); }
+.sc-said-label { color: var(--sc-ink-soft); white-space: nowrap; }
+.sc-said-text { font-size: 1.375rem; font-weight: 600; font-style: italic; }
+
+.sc-wave { display: flex; align-items: center; gap: 3px; height: 40px; flex: 1; min-width: 120px; max-width: 360px; }
+.sc-wave i {
+  display: block; width: 4px; height: 100%; border-radius: 2px;
+  background: var(--sc-ink); transform: scaleY(0.12); transform-origin: center;
+}
+.sc-ticket[data-state="speaking"] .sc-wave i { animation: sc-wave 0.36s ease-in-out infinite alternate; }
+@keyframes sc-wave { from { transform: scaleY(0.12); } to { transform: scaleY(var(--h)); } }
+
+.sc-strip { position: relative; border-radius: 10px; overflow: hidden; background: var(--sc-paper); }
+.sc-strip-under {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 2.1fr);
+  align-items: stretch; min-height: 150px;
+}
+.sc-cell { padding: 18px 22px; border-right: 1px solid var(--sc-paper-line); display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+.sc-cell .sc-label { color: var(--sc-paper-soft); }
+.sc-cell-val { font-size: 2.6rem; line-height: 1; text-transform: none; }
+.sc-strip-heard { position: relative; padding: 8px 26px; display: flex; align-items: flex-end; justify-content: flex-end; }
+.sc-strip-heard p { font-size: 1.75rem; white-space: nowrap; }
+.sc-stamp {
+  position: absolute; left: 18px; top: 14px;
+  padding: 6px 14px 4px;
+  border: 3px solid var(--sc-chili); border-radius: 6px; color: var(--sc-chili);
+  font-size: 1.6rem; transform: rotate(-8deg);
+  opacity: 0;
+}
+.sc-ticket[data-state="revealed"] .sc-stamp { animation: sc-stamp 420ms cubic-bezier(0.2, 1.4, 0.4, 1) 250ms both; }
+@keyframes sc-stamp {
+  from { opacity: 0; transform: rotate(-8deg) scale(1.8); }
+  to { opacity: 0.92; transform: rotate(-8deg) scale(1); }
+}
+
+.sc-foil {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  cursor: crosshair; touch-action: none;
+  transition: opacity 500ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.sc-ticket[data-state="revealed"] .sc-foil { opacity: 0; pointer-events: none; }
+
+.sc-hint { display: flex; justify-content: space-between; gap: 16px; margin-top: 10px; color: var(--sc-ink-soft); font-size: 0.9375rem; }
+.sc-hint button {
+  background: none; border: 0; padding: 0; color: var(--sc-ink); cursor: pointer;
+  text-decoration: underline; text-underline-offset: 4px; font: inherit; font-weight: 600;
+}
+
+.sc-foot {
+  margin-top: auto; padding-top: 28px;
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) auto; gap: 40px; align-items: end;
+}
+.sc-body { font-size: 1.125rem; line-height: 1.55; max-width: 48ch; }
+.sc-fine { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.sc-fine li { display: flex; align-items: baseline; gap: 12px; font-size: 1rem; font-weight: 600; }
+.sc-fine li span {
+  display: inline-grid; place-items: center; width: 26px; height: 26px; flex: none;
+  border-radius: 50%; background: var(--sc-ink); color: var(--sc-card);
+  font-size: 0.8125rem; font-weight: 800;
+}
+.sc-act { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
+.sc-act p { font-size: 0.875rem; color: var(--sc-ink-soft); }
+
+/* ---------- Sections ---------- */
+.sc-sec { padding: 120px 0; }
+.sc-h2 { font-size: clamp(2.75rem, 5vw, 4.75rem); }
+.sc-lede { font-size: 1.1875rem; line-height: 1.6; max-width: 52ch; margin-top: 24px; }
+.sc-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 80px; align-items: start; }
+
+.sc-night { background: var(--sc-night); color: var(--sc-on-night); }
+.sc-night .sc-lede, .sc-night .sc-soft { color: var(--sc-on-night-soft); }
+.sc-paper { background: var(--sc-paper); color: var(--sc-ink); }
+.sc-paper .sc-lede { color: var(--sc-paper-soft); }
+
+/* Problem: the day's money, uncounted */
+.sc-tally { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--sc-night-line); }
+.sc-tally li {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 24px;
+  padding: 18px 0; border-bottom: 1px solid var(--sc-night-line); font-size: 1.25rem;
+}
+.sc-tally b { font-family: var(--font-sc), sans-serif; font-weight: 800; font-stretch: 75%; font-variation-settings: "wdth" 75; font-size: 2.25rem; line-height: 1; }
+.sc-tone-in { color: var(--sc-in); }
+.sc-tone-out { color: var(--sc-out); }
+.sc-tone-credit { color: var(--sc-credit); }
+.sc-total { display: flex; justify-content: space-between; align-items: center; padding-top: 22px; }
+.sc-total b { font-family: var(--font-sc), sans-serif; font-weight: 800; font-size: 5.5rem; line-height: 0.8; color: var(--sc-card); }
+.sc-q { margin-top: 48px; font-size: 1.5rem; line-height: 1.4; }
+.sc-q strong { display: block; margin-top: 8px; color: var(--sc-card); }
+
+/* How it works: sentence → row (pinned and scrubbed on laptops) */
+.sc-how { padding: 96px 0; }
+.sc-how-inner { min-height: calc(100vh - 192px); display: flex; flex-direction: column; justify-content: center; }
+.sc-how-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 80px; align-items: end; }
+.sc-how-head .sc-lede { margin-top: 0; color: var(--sc-ink-soft); }
+.sc-sentence {
+  display: flex; flex-direction: row-reverse; justify-content: center; flex-wrap: wrap;
+  gap: 10px 18px; margin: 48px 0 28px;
+}
+.sc-word {
+  display: flex; flex-direction: column; align-items: center; gap: 0;
+  padding: 0 18px 10px; border-radius: 8px; color: var(--sc-ink);
+}
+.sc-word .sc-ur { font-size: clamp(2.5rem, 4.4vw, 4rem); line-height: 1.9; }
+.sc-word small { font-size: 1rem; font-style: italic; color: var(--sc-ink-soft); margin-top: -6px; }
+.sc-ledger { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--sc-paper); border-radius: 10px; overflow: hidden; }
+.sc-ledger > div { padding: 18px 24px 22px; border-right: 1px solid var(--sc-paper-line); min-height: 128px; display: flex; flex-direction: column; justify-content: space-between; }
+.sc-ledger > div:last-child { border-right: 0; }
+.sc-ledger .sc-label { color: var(--sc-paper-soft); }
+.sc-ledger .sc-cell-val { font-size: 3rem; }
+.sc-steps { list-style: none; padding: 0; margin: 28px 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; }
+.sc-steps li { border-top: 3px solid var(--sc-ink); padding-top: 14px; }
+.sc-steps h3 { font-size: 1.125rem; font-weight: 800; }
+.sc-steps p { margin-top: 4px; color: var(--sc-ink-soft); font-size: 0.9375rem; line-height: 1.5; }
+
+/* Offline: the back of the card, its spec table */
+.sc-spec { width: 100%; border-collapse: collapse; }
+.sc-spec tr { border-bottom: 1px solid var(--sc-paper-line); }
+.sc-spec tr:first-child { border-top: 2px solid var(--sc-ink); }
+.sc-spec th { text-align: left; font-weight: 600; font-size: 1.0625rem; padding: 18px 0; }
+.sc-spec th small { display: block; font-weight: 400; color: var(--sc-paper-soft); font-size: 0.875rem; margin-top: 2px; }
+.sc-spec td { text-transform: none; text-align: right; font-family: var(--font-sc), sans-serif; font-weight: 800; font-stretch: 75%; font-variation-settings: "wdth" 75; font-size: 2.75rem; line-height: 1; white-space: nowrap; padding-left: 24px; }
+.sc-spec tr:last-child td { color: var(--sc-chili); }
+.sc-note { margin-top: 20px; font-size: 0.9375rem; color: var(--sc-paper-soft); max-width: 60ch; line-height: 1.55; }
+.sc-offline-mark { display: flex; align-items: center; gap: 14px; margin-top: 40px; font-weight: 700; }
+.sc-offline-mark svg { flex: none; }
+
+/* Who it's for: the sentence each person would say */
+.sc-who { list-style: none; padding: 0; margin: 56px 0 0; }
+.sc-who li {
+  display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr); gap: 56px; align-items: center;
+  padding: 28px 0; border-top: 2px solid var(--sc-ink);
+}
+.sc-who li:last-child { border-bottom: 2px solid var(--sc-ink); }
+.sc-who h3 { font-size: 2.5rem; }
+.sc-who p { margin-top: 8px; color: var(--sc-ink-soft); font-size: 1.0625rem; line-height: 1.55; max-width: 44ch; }
+.sc-who-say { text-align: right; }
+.sc-who-say .sc-ur { font-size: clamp(2rem, 3.2vw, 3rem); line-height: 2.3; }
+.sc-who-say span { display: block; font-size: 1rem; font-style: italic; color: var(--sc-ink-soft); margin-top: 2px; }
+
+/* What changes */
+.sc-change { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; margin-top: 56px; }
+.sc-change h3 { padding-bottom: 14px; border-bottom: 2px solid currentColor; font-size: 1.75rem; }
+.sc-change ul { list-style: none; padding: 0; margin: 0; }
+.sc-change li { padding: 16px 0; border-bottom: 1px solid var(--sc-night-line); font-size: 1.1875rem; line-height: 1.45; }
+.sc-change .sc-before { color: var(--sc-on-night-soft); }
+.sc-change .sc-before li { text-decoration: line-through; text-decoration-color: var(--sc-out); text-decoration-thickness: 2px; }
+.sc-change .sc-after h3 { color: var(--sc-card); }
+
+/* End: the tear-off stub */
+.sc-end { padding: 40px 0 120px; }
+.sc-tear { display: flex; align-items: center; gap: 12px; color: var(--sc-ink-soft); margin-bottom: 72px; }
+.sc-end-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 56px; align-items: end; }
+.sc-end .sc-h2 { font-size: clamp(3.5rem, 7vw, 7rem); }
+.sc-end-ur { font-size: clamp(2.25rem, 3.6vw, 3.25rem); text-align: right; }
+.sc-end-act { margin-top: 48px; display: flex; align-items: center; gap: 28px; flex-wrap: wrap; }
+.sc-end-act p { font-size: 1.0625rem; color: var(--sc-ink-soft); }
+.sc-credits { padding: 28px 0; font-size: 0.875rem; }
+
+/* Narrow screens: stack, keep it readable (laptop is the target) */
+@media (max-width: 899px) {
+  .sc-wrap { padding: 0 20px; }
+  .sc-value-num { font-size: 4.5rem; }
+  .sc-mast, .sc-foot, .sc-split, .sc-how-head, .sc-who li, .sc-change, .sc-end-grid { grid-template-columns: 1fr; gap: 24px; }
+  .sc-h1-ur, .sc-end-ur, .sc-who-say { text-align: right; }
+  .sc-strip-under { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sc-strip-heard { grid-column: 1 / -1; order: -1; border-bottom: 1px solid var(--sc-paper-line); min-height: 96px; }
+  .sc-said { flex-wrap: wrap; }
+  .sc-wave { display: none; }
+  .sc-act { align-items: flex-start; }
+  .sc-ledger, .sc-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sc-sec { padding: 72px 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-cta, .sc-cta svg, .sc-foil { transition: none; }
+  .sc-ticket[data-state="revealed"] .sc-stamp { animation: none; opacity: 0.92; }
+}
