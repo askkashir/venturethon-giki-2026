@@ -1,0 +1,33 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# builds
+.next/
+out/
+build/
+dist/
+
+# env and secrets: only .env.example is committed
+.env
+.env.*
+!.env.example
+
+# tooling
+.vercel
+.turbo
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+next-env.d.ts
+
+# OS / editor
+.DS_Store
+*.log
+.idea/
+.vscode/
+
+# local Claude settings
+.claude/settings.local.json
