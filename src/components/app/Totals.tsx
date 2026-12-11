@@ -9,7 +9,7 @@ export function Totals({ summary, lang }: { summary: DaySummary; lang: Lang }) {
     { key: "left" as const, value: summary.left, tone: "text-ink" },
   ];
   return (
-    <section aria-label={t("today", lang)} className="mx-3 grid grid-cols-3 rounded-2xl bg-surface py-3">
+    <section aria-label={t("today", lang)} className="mx-3 mt-3 grid grid-cols-3 rounded-2xl bg-surface py-3">
       {cells.map((c, i) => (
         <div key={c.key} className={`px-3 ${i > 0 ? "border-s border-line" : ""}`}>
           <p className="text-sm font-medium text-muted" lang={lang}>

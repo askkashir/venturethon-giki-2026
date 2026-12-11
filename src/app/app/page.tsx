@@ -1,27 +1,57 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { t } from "@/content/strings";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { TopBar } from "@/components/app/TopBar";
-import { Totals } from "@/components/app/Totals";
-import { EntryRow } from "@/components/app/EntryRow";
+import { NavTabs, type Tab } from "@/components/app/NavTabs";
+import { TodayView, STAMP_MS } from "@/components/app/TodayView";
+import { EntriesView } from "@/components/app/EntriesView";
+import { ReportView } from "@/components/app/ReportView";
 import { SpeakDock } from "@/components/app/SpeakDock";
+import { EntrySheet, type EntrySheetMode } from "@/components/app/EntrySheet";
+import { SampleSheet } from "@/components/app/SampleSheet";
+import { ClearSheet } from "@/components/app/ClearSheet";
+import { Toast, type ToastMessage } from "@/components/app/Toast";
 import { useLang } from "@/hooks/useLang";
 import { useOnline } from "@/hooks/useOnline";
-import { useTodayEntries } from "@/hooks/useTodayEntries";
-import { summarizeDay } from "@/lib/ledger";
+import { useEntries, startOfDay } from "@/hooks/useEntries";
+import { useSpeak } from "@/hooks/useSpeak";
+import { summarizeDay, weekReport } from "@/lib/ledger";
+import { parseUtterance } from "@/lib/parser";
+import { addEntry, clearAll, deleteEntry, updateEntry } from "@/lib/store";
+import { isModelReady, transcribe } from "@/lib/speech/engine";
+import { loadSampleAudio } from "@/lib/samples";
+import { recordTiming } from "@/lib/device-meter";
+import type { CreditBalance, Entry, NewEntry, ParseResult, Sample } from "@/lib/types";
 
-/** An entry counts as "just saved" (and gets the stamp) for this long. */
-const STAMP_MS = 6000;
+type OpenSheet =
+  | { kind: "entry"; mode: EntrySheetMode; parse?: ParseResult; entry?: Entry; prefill?: { type: "credit_received"; party: string; total: string }; source: NewEntry["source"] }
+  | { kind: "samples" }
+  | { kind: "clear" }
+  | null;
 
-export default function TodayScreen() {
+function timedParse(text: string): ParseResult {
+  const t0 = performance.now();
+  const result = parseUtterance(text);
+  recordTiming("parse", performance.now() - t0);
+  return result;
+}
+
+export default function AppScreen() {
   const { lang, toggle } = useLang();
   const online = useOnline();
-  const entries = useTodayEntries();
-  const summary = useMemo(() => summarizeDay(entries ?? []), [entries]);
+  const [tab, setTab] = useState<Tab>("today");
+  const [sheet, setSheet] = useState<OpenSheet>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const clearToast = useCallback(() => setToast(null), []);
 
-  // Re-render once a second while a stamp is showing, so it disappears on time.
+  // One live list for everything; each screen takes the slice it needs.
+  const all = useEntries(0);
+  const today = useMemo(() => (all ? all.filter((e) => e.createdAt >= startOfDay()) : null), [all]);
+  const summary = useMemo(() => summarizeDay(today ?? []), [today]);
+  const report = useMemo(() => (all ? weekReport(all.filter((e) => e.createdAt >= startOfDay(6))) : null), [all]);
+
+  // Tick once a second while a stamp is showing, so it goes away on time.
   const [now, setNow] = useState(() => Date.now());
-  const newest = entries?.[0]?.createdAt ?? 0;
+  const newest = today?.[0]?.createdAt ?? 0;
   useEffect(() => {
     setNow(Date.now());
     if (Date.now() - newest > STAMP_MS) return;
@@ -29,44 +59,114 @@ export default function TodayScreen() {
     return () => clearInterval(id);
   }, [newest]);
 
-  const dateLabel = new Date().toLocaleDateString(lang === "ur" ? "ur-PK" : "en-PK", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
+  const confirmText = useCallback((text: string, source: NewEntry["source"]) => {
+    setSheet({ kind: "entry", mode: "confirm", parse: timedParse(text), source });
+  }, []);
+
+  const speak = useSpeak(
+    (text) => confirmText(text, "voice"),
+    () => setSheet({ kind: "entry", mode: "type", source: "typed" }),
+  );
+
+  const save = async (input: NewEntry) => {
+    const current = sheet;
+    setSheet(null);
+    if (current?.kind === "entry" && current.mode === "edit" && current.entry) {
+      await updateEntry(current.entry.id, input);
+      setToast({ id: Date.now(), key: "saved" });
+      return;
+    }
+    const saved = await addEntry(input);
+    setTab("today");
+    setToast({ id: Date.now(), key: "saved", onUndo: () => void deleteEntry(saved.id) });
+  };
+
+  const pickSample = async (sample: Sample) => {
+    setSheet(null);
+    let text = sample.expectedText;
+    if (isModelReady()) {
+      try {
+        const audio = await loadSampleAudio(sample);
+        const heard = (await transcribe(audio)).text.trim();
+        if (heard) text = heard;
+      } catch {
+        // The written transcript still lets the demo go on.
+      }
+    }
+    confirmText(text, "sample");
+  };
+
+  const paidBack = (c: CreditBalance) =>
+    setSheet({ kind: "entry", mode: "type", prefill: { type: "credit_received", party: c.party, total: String(c.owed) }, source: "typed" });
 
   return (
     <main className="mx-auto flex h-dvh w-full max-w-md flex-col">
       <TopBar lang={lang} online={online} onToggleLang={toggle} />
-      <Totals summary={summary} lang={lang} />
+      <NavTabs tab={tab} lang={lang} onChange={setTab} />
 
-      <section className="mx-3 mt-3 flex min-h-0 flex-1 flex-col rounded-t-2xl bg-surface px-4">
-        <h1 className="flex items-baseline justify-between pt-3 pb-1 text-sm font-medium text-muted" lang={lang}>
-          <span>
-            {t("today", lang)}, {dateLabel}
-          </span>
-        </h1>
-        {entries === null ? null : entries.length === 0 ? (
-          <div className="flex flex-1 flex-col justify-center gap-1 pb-6">
-            <p className="text-lg font-semibold" lang={lang}>
-              {t("noEntriesYet", lang)}
-            </p>
-            <p className="text-sm text-muted" lang={lang}>
-              {t("firstHint", lang)}
-            </p>
-          </div>
-        ) : (
-          <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2">
-            {entries.map((e) => (
-              <EntryRow key={e.id} entry={e} lang={lang} justSaved={now - e.createdAt < STAMP_MS} />
-            ))}
-          </ul>
-        )}
-      </section>
+      {tab === "today" && (
+        <TodayView lang={lang} entries={today} summary={summary} now={now} onSelect={(entry) => setSheet({ kind: "entry", mode: "edit", entry, source: entry.source })} />
+      )}
+      {tab === "entries" && (
+        <EntriesView lang={lang} entries={all} onSelect={(entry) => setSheet({ kind: "entry", mode: "edit", entry, source: entry.source })} />
+      )}
+      {tab === "report" && (
+        <ReportView lang={lang} report={report} model={speak.model} onPaidBack={paidBack} onClear={() => setSheet({ kind: "clear" })} />
+      )}
 
-      <div className="mx-3">
-        <SpeakDock lang={lang} onTypeInstead={() => {}} onTrySample={() => {}} />
-      </div>
+      {tab !== "report" && (
+        <div className="mx-3">
+          <SpeakDock
+            lang={lang}
+            state={speak.state}
+            model={speak.model}
+            level={speak.level}
+            onPress={speak.press}
+            onRelease={speak.release}
+            onTypeInstead={() => setSheet({ kind: "entry", mode: "type", source: "typed" })}
+            onTrySample={() => setSheet({ kind: "samples" })}
+          />
+        </div>
+      )}
+
+      <Toast toast={toast} lang={lang} onDone={clearToast} />
+
+      {sheet?.kind === "entry" && (
+        <EntrySheet
+          key={sheet.entry?.id ?? sheet.parse?.heardText ?? sheet.mode}
+          mode={sheet.mode}
+          lang={lang}
+          parse={sheet.parse}
+          entry={sheet.entry}
+          prefill={sheet.prefill}
+          source={sheet.source}
+          onSave={save}
+          onClose={() => setSheet(null)}
+          onAgain={sheet.mode === "confirm" ? () => setSheet(null) : undefined}
+          onDelete={
+            sheet.entry
+              ? async () => {
+                  const id = sheet.entry!.id;
+                  setSheet(null);
+                  await deleteEntry(id);
+                  setToast({ id: Date.now(), key: "deleted" });
+                }
+              : undefined
+          }
+        />
+      )}
+      {sheet?.kind === "samples" && <SampleSheet lang={lang} onPick={pickSample} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "clear" && (
+        <ClearSheet
+          lang={lang}
+          onClose={() => setSheet(null)}
+          onConfirm={async () => {
+            setSheet(null);
+            await clearAll();
+            setToast({ id: Date.now(), key: "allCleared" });
+          }}
+        />
+      )}
     </main>
   );
 }

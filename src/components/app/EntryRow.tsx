@@ -13,17 +13,33 @@ const SIGN: Record<Entry["type"], { sign: string; tone: string }> = {
 
 function title(e: Entry, lang: Lang): string {
   if (e.type === "credit_given" && e.party) return `${e.party} ${t("owesYou", lang)}`;
-  if (e.type === "credit_received" && e.party) return `${e.party} ${t("paidBack", lang)}`;
+  if (e.type === "credit_received" && e.party) return `${e.party} ${t("paidYouBack", lang)}`;
   const qty = e.qty ? `${e.qty}${e.unit ? ` ${e.unit}` : ""} ` : "";
   return `${t(e.type, lang)} ${qty}${e.item ?? ""}`.trim();
 }
 
-export function EntryRow({ entry, lang, justSaved }: { entry: Entry; lang: Lang; justSaved: boolean }) {
+export function EntryRow({
+  entry,
+  lang,
+  justSaved = false,
+  onSelect,
+}: {
+  entry: Entry;
+  lang: Lang;
+  justSaved?: boolean;
+  onSelect?: (e: Entry) => void;
+}) {
   const { sign, tone } = SIGN[entry.type];
   const time = new Date(entry.createdAt).toLocaleTimeString("en-PK", { hour: "numeric", minute: "2-digit" });
   const heardLang = URDU_SCRIPT.test(entry.heardText) ? "ur" : "en";
   return (
-    <li className="relative flex items-center gap-3 border-t border-line py-3 first:border-t-0">
+    <li className="relative border-t border-line first:border-t-0">
+      <button
+        type="button"
+        onClick={() => onSelect?.(entry)}
+        disabled={!onSelect}
+        className="flex min-h-16 w-full items-center gap-3 py-3 text-start active:bg-ground disabled:active:bg-transparent"
+      >
       <div className="min-w-0 flex-1">
         <p className="truncate text-base font-semibold" lang={lang}>
           {title(entry, lang)}
@@ -53,6 +69,7 @@ export function EntryRow({ entry, lang, justSaved }: { entry: Entry; lang: Lang;
         {sign}
         {entry.total.toLocaleString("en-PK")}
       </p>
+      </button>
     </li>
   );
 }

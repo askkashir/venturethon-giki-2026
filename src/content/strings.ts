@@ -12,6 +12,63 @@ export const strings = {
   switchLang: { ur: "انگریزی میں دیکھیں", en: "Switch to Urdu" },
   noInternet: { ur: "انٹرنیٹ نہیں، ایپ چل رہی ہے", en: "No internet, still works" },
 
+
+  // Navigation
+  tabToday: { ur: "آج", en: "Today" },
+  tabEntries: { ur: "کھاتہ", en: "Entries" },
+  tabReport: { ur: "حساب", en: "Report" },
+
+  // Speaking
+  holdHint: { ur: "بولتے وقت بٹن دبائے رکھیں", en: "Keep holding while you speak" },
+  releaseToStop: { ur: "بات ختم ہو تو چھوڑ دیں", en: "Let go when you finish" },
+  voiceReadySoon: { ur: "تیار ہو گیا، اب دبا کر بولیں", en: "Voice is ready. Hold and speak now" },
+  somethingWrong: { ur: "کچھ گڑبڑ ہوئی۔ لکھ کر بتائیں۔", en: "Something went wrong. Type it instead." },
+
+  // Entry sheet
+  whatHappened: { ur: "کیا ہوا؟", en: "What happened?" },
+  typeHere: { ur: "کیا ہوا، لکھیں", en: "Type what happened" },
+  typeExample: { ur: "مثلاً: teen suit beche 4500", en: "For example: teen suit beche 4500" },
+  amount: { ur: "رقم (روپے)", en: "Amount (Rs)" },
+  item: { ur: "چیز", en: "Item" },
+  qty: { ur: "تعداد", en: "Quantity" },
+  person: { ur: "کس کا", en: "Person" },
+  missingPerson: { ur: "کس کو؟", en: "Who?" },
+  editEntry: { ur: "حساب بدلیں", en: "Edit entry" },
+  deleteEntry: { ur: "مٹائیں", en: "Delete" },
+  deleted: { ur: "مٹا دیا", en: "Deleted" },
+  close: { ur: "بند کریں", en: "Close" },
+  saveChanges: { ur: "بدل دیں", en: "Save changes" },
+
+  // Samples
+  chooseSample: { ur: "نمونے کا جملہ چنیں", en: "Pick a demo sentence" },
+  sampleNote: {
+    ur: "یہ نمونے ہیں۔ ان سے بنا حساب «نمونہ» لکھا جائے گا۔",
+    en: "These are demo sentences. Entries from them are marked Demo.",
+  },
+
+  // Entries screen
+  all: { ur: "سب", en: "All" },
+  creditFilter: { ur: "ادھار", en: "Credit" },
+  noEntries: { ur: "ابھی کوئی حساب نہیں", en: "No entries yet" },
+  creditGivenToday: { ur: "آج ادھار دیا", en: "Credit given today" },
+
+  // Report screen
+  last7Days: { ur: "پچھلے سات دن", en: "Last 7 days" },
+  profitUnknown: {
+    ur: "خریداری لکھیں تو منافع نظر آئے گا",
+    en: "Record what you paid for items to see profit",
+  },
+  noSales: { ur: "اس ہفتے ابھی کچھ نہیں بکا", en: "No sales this week yet" },
+  noCredit: { ur: "کسی پر ادھار نہیں", en: "Nobody owes you" },
+  paidBack: { ur: "واپس ملا", en: "Paid back" },
+  sold: { ur: "بکے", en: "sold" },
+  voiceModel: { ur: "آواز کا ماڈل", en: "Voice model" },
+  offlineSaved: { ur: "انٹرنیٹ کے بغیر تیار", en: "Ready offline" },
+  offlineNotYet: { ur: "ابھی نہیں", en: "Not yet" },
+  yes: { ur: "ہاں", en: "Yes" },
+  no: { ur: "نہیں", en: "No" },
+  allCleared: { ur: "سارا حساب مٹ گیا", en: "All entries deleted" },
+
   // Today screen
   today: { ur: "آج", en: "Today" },
   moneyIn: { ur: "آیا", en: "In" },
@@ -25,7 +82,7 @@ export const strings = {
   demoLabel: { ur: "نمونہ", en: "Demo" },
   saidLabel: { ur: "کہا", en: "said" },
   owesYou: { ur: "پر ادھار", en: "owes you" },
-  paidBack: { ur: "نے واپس کیا", en: "paid back" },
+  paidYouBack: { ur: "نے واپس کیا", en: "paid back" },
   noEntriesYet: { ur: "آج ابھی کوئی حساب نہیں", en: "Nothing recorded today yet" },
   firstHint: {
     ur: "بٹن دبا کر بولیں: «تین سوٹ بیچے، پینتالیس سو کے»",
