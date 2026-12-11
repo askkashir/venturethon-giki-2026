@@ -77,3 +77,18 @@ describe("Urdu numbers", () => {
     expect(findNumbers(normalizeWord(input).split(" "))[0]?.value).toBe(value);
   });
 });
+
+describe("known speech-model mishearings", () => {
+  it("reads 'so be je' as 'suit becha' and keeps the amount", () => {
+    for (const heard of ["تین سو بے جے پینتالیس سو کے", "تین سو بے جے پینٹالیس سو کے"]) {
+      const result = parseUtterance(heard);
+      expect(result.fields).toMatchObject({ type: "sale", item: "suit", qty: 3, total: 4500 });
+    }
+  });
+
+  it("never invents an amount from a lone fragment", () => {
+    const result = parseUtterance("سکے");
+    expect(result.fields.total).toBeNull();
+    expect(result.missing).toContain("total");
+  });
+});

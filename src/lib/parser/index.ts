@@ -98,9 +98,18 @@ function isPositiveWhole(amount: number): boolean {
   return Number.isSafeInteger(amount) && amount > 0;
 }
 
+/** Mishearings of the speech model seen on real and synthetic audio: "suit becha" heard as "so be je". */
+const HEARD_REPAIRS: Array<[RegExp, string]> = [
+  [/(?<![\p{L}\p{M}])(?:سوٹ|سو)\s+(?:بے|بی|بیہ)\s*(?:جے|چے|جی|چی|جِ)(?![\p{L}\p{M}])/gu, "سوٹ بیچے"],
+];
+
+function repairHeard(text: string): string {
+  return HEARD_REPAIRS.reduce((out, [pattern, fix]) => out.replace(pattern, fix), text);
+}
+
 export function parseUtterance(text: string): ParseResult {
   const started = performance.now();
-  const words = normalizeWord(text)
+  const words = repairHeard(normalizeWord(text))
     .replace(/(?<=\d)[,،٬](?=\d{2,3}(?:\D|$))/g, "")
     .match(/[\p{L}\p{M}]+|-?\d+(?:\.\d+)?/gu) ?? [];
   const type = entryType(words);

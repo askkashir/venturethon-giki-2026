@@ -102,3 +102,6 @@ Raja reports Codex is very near its usage limit and requests a graceful stop. Cl
 The authenticated checkout used by Codex is /Users/hashir/Downloads/Hackathon/venturethon-giki-2026-upstream on core. The original ZIP-based checkout is separate. No new dependencies were added for the POS increment. Temporary browser scripts are under /tmp/venturethon-browser, and synthetic clips are under /tmp/venturethon-clips. These temporary artifacts are outside Git.
 
 Before handing work back after the limit reset, record current commits, remaining failures, measurement results and the next concrete task in this document or a handoff document. Raja will tell Codex when to resume.
+
+## Speech accuracy (Claude, 03:00 PKT)
+Codex ran out of usage before C5. Done: the observed mishearing "تین سو بے جے …" (suit becha) is now repaired in `parseUtterance` (`HEARD_REPAIRS`) and tested; a lone fragment like `سکے` still returns `missing`. NOT done: the 10 sentences x 3 speeds matrix. No accuracy count exists, so none may be quoted in the README or Devpost.
