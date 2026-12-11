@@ -12,6 +12,7 @@ Raja requested live product updates, weighted cost, default profit percentage, b
 - For a stock delivery with a new purchase price use `restockProduct(item, qty, unitCost)` instead of `setProductCost` followed by `adjustStock`. It atomically weights remaining stock and new cost (10 at 100 plus 10 at 200 becomes 20 at 150). It does not create a payment entry; use `addEntry` with type purchase if the delivery/payment should appear in the ledger. `setProductCost` remains an explicit manual correction of the whole current cost.
 - Live-view inspection: `useProducts` already subscribes and page summary/report depend on products. ProductSheet retains the selected Product and initializes fields once, so a sheet opened before another change can retain stale values. Keep dirty edits safe but synchronize untouched fields with the current product. Add a request generation guard in useProducts/useEntries if needed so an earlier read cannot replace a newer result. Browser results will be appended below after testing.
 - Real sales now save an additive internal `costBasis` snapshot, so future restocks/cost edits do not rewrite realized profit. Shared `types.ts` remains unchanged; legacy entries retain the prior historical fallback. Avoid reconstructing entries with a fixed field whitelist when exporting/importing if snapshots must survive.
+- Weighted costs can be fractional. Preserve decimals in the cost input; the existing digit-only sanitizer would turn an edited `150.5` into `1505`. Sale totals still use whole rupees. Clearing shop data also clears the default markup.
 - Show core save errors and retain the draft. Store now rejects amounts above 1 crore atomically, including voice confirmation. A sale above known stock is flagged before voice confirmation. A below-cost sale is allowed.
 
 ### Verification
@@ -19,6 +20,38 @@ Raja requested live product updates, weighted cost, default profit percentage, b
 Round 3 core: TypeScript check, all 234 tests, and the production static build passed. Phrase coverage now includes 63 session cases for product variants, Urdu numbers/fractions, restocks, each versus total, expenses, credit and safe refusals. Regression tests first reproduced the total-multiplication and unsafe-confirmation failures. Four recorder tests cover preserving the final chunk and refusing truncated/interrupted capture. No model/decoder/filter change or dependency addition was made.
 
 Data tests cover weighted acquisition cost, original sale-cost snapshots, below-cost sales, purchase correction/undo, sample isolation, failed IndexedDB write rollback (ledger, stock, cost, notifications), stock limits and the 1-crore ceiling. Existing store subscription tests observe committed stock/cost changes without a refresh. Browser/offline measurements will be appended after testing. Do not interpret these tests as completed UI work or measured physical speech accuracy.
+
+### Round 3 follow-up
+
+The production browser reproduced a cross-tab defect: current-tab changes updated immediately, while a second open tab retained old prices and stock. Store subscriptions now use BroadcastChannel after committed writes, plus focus/visibility catch-up for suspended tabs or browsers without that API. Failed transactions do not broadcast. Independent-module tests cover delivery and cleanup.
+
+The editable entry path now also refuses to infer a transaction type from a question, negation, or stock/price command. Explicit custom prices after the product name no longer disappear as SKU codes. Only explicit SKU wording or the existing unambiguous `1122 for 1000` example skips a code. Urdu loss explanations include both percentage denominators. TypeScript, all 259 tests, and the production build passed after these changes.
+
+### Production browser proof and measured numbers — 04:26 PKT
+
+Chrome headless on this Apple-silicon Mac, production `out/` served at `http://127.0.0.1:3101`, fresh browser context. The existing authorized Playwright setup was used because the Chrome control host was unavailable. Temporary scripts/results: `/tmp/venturethon-browser/round3.mjs`, `round3-results.json`, `round3-measure.mjs`.
+
+- Live updates: sent price 1234 and stock 17 through the app command UI, confirmed each, and asserted both the current Products view and another already-open tab updated without navigation or reload. Both passed after the BroadcastChannel fix; the second tab failed before it. This tests the common transcript command handler using typed text, not a physical speaker.
+- Offline: waited for the service worker and voice cache, disabled networking, reloaded `/app`, verified the updated catalog persisted, loaded the speech model, and opened all three samples. Their confirm-card amounts were 4500, 15000, and 2300. A separate new worker was then loaded and actually transcribed each cached WAV while still offline, proving these results do not rely on the UI's written-sample fallback. All passed. No page errors were observed. The existing service worker needed no change.
+- Offline inference returned: `تین سود بیچے پینتالیس سو کے` (242 ms), `دکان کا کرایہ دیا پندرہ ہزار` (208 ms), `بجلی کا bill دیا دو ہزار تین سو` (209 ms). These are synthetic samples, not live-speaker accuracy measurements.
+- First-load JS: 7 distinct page-requested JS files before voice loading, 564059 bytes raw; 173012 bytes when each response body was compressed independently with Node `gzipSync`. Browser visited `/app` and Products, waited for network idle; excludes service-worker precache-only requests, model/WASM, CSS/fonts and later worker requests. This is a reproducible compressed-payload estimate, not a production-host transfer measurement. It exceeds the approximate 150 KB gzip target; framework/UI bundle splitting is outside Codex's file ownership.
+- Model inference files plus JSON: 32289205 bytes. WASM plus loader: 14873590 bytes. Inference download total: 47162795 bytes. Entire `public/models` including both license files: 47175226 bytes. Measured from filesystem byte counts; existing model files are unchanged.
+
+Separate timing runs used fresh Chrome contexts, one worker thread, `crossOriginIsolated=false`, and the same three synthetic WAVs. Time includes inference plus worker messaging; rounded to the nearest millisecond.
+
+| Measured | Normal page CPU | DevTools 4x page CPU setting |
+| --- | ---: | ---: |
+| Worker creation to loaded | 5821 ms | 6398 ms |
+| 01 — suit sale | 309 ms | 318 ms |
+| 04 — shop rent | 223 ms | 229 ms |
+| 08 — electricity bill | 207 ms | 223 ms |
+| Page JS heap after clips | 9.53 MB | 9.02 MB |
+
+The DevTools throttle is applied to the page. Earlier worker-target testing showed Chrome does not accept CPU throttling directly on this worker, so these values are **not proof of a four-times-slower speech worker or budget-phone performance**. Heap is the page's reported JS heap, not total application memory. Physical phone, real fast/noisy Urdu, and the ten-sentence speech-accuracy matrix remain unverified. No speech accuracy percentage or model-quality improvement is claimed. Improvements here are tested transcript understanding and refusing interrupted capture.
+
+### Claude handoff prompt
+
+Merge `origin/core` into main. Read the Round 3 section at the top of `docs/CORE-NOTES.md`. Core now has weighted remaining-stock costs, immutable sale-cost snapshots, markup settings/helpers, loss-aware replies, safer Urdu expense/credit parsing, and cross-tab live invalidation. 259 tests, TypeScript, production build, and production live/offline browser checks passed. Wire the default markup control, decimal cost inputs, atomic priced-restock API, and live profit/loss percentages into your owned UI files. Preserve actual selling totals, allow a warned below-cost sale, and protect dirty product edits when syncing current product values. Verify those new screens and a real Urdu speaker/phone, then update your submission claims. Codex has not edited UI files or deployed a new public build.
 
 ## Approved contract
 

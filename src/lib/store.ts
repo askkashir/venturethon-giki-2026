@@ -54,6 +54,41 @@ type StockTransaction = IDBPTransaction<LedgerDatabase, typeof stockStores, "rea
 
 let opening: Promise<IDBPDatabase<LedgerDatabase>> | undefined;
 const listeners = new Set<() => void>();
+const changeChannelName = "bolta-khata-changes";
+let changeChannel: BroadcastChannel | undefined;
+let stopSync: (() => void) | undefined;
+
+function createChangeChannel(): BroadcastChannel | undefined {
+  if (typeof window === "undefined" || typeof window.BroadcastChannel !== "function") return undefined;
+  try { return new window.BroadcastChannel(changeChannelName); } catch { return undefined; }
+}
+
+function startSync(): void {
+  if (stopSync || typeof window === "undefined") return;
+  changeChannel = createChangeChannel();
+  if (changeChannel) changeChannel.onmessage = (event) => {
+    if (event.data === "changed") emit();
+  };
+  // Catch up after a suspended tab wakes, including browsers without BroadcastChannel.
+  const refresh = () => emit();
+  const visible = () => { if (typeof document !== "undefined" && document.visibilityState === "visible") emit(); };
+  window.addEventListener("focus", refresh);
+  if (typeof document !== "undefined") document.addEventListener("visibilitychange", visible);
+  stopSync = () => {
+    changeChannel?.close();
+    changeChannel = undefined;
+    window.removeEventListener("focus", refresh);
+    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", visible);
+    stopSync = undefined;
+  };
+}
+
+function broadcastChange(): void {
+  // Writes can originate from a module without subscribers, so send through a temporary channel then close it.
+  const channel = changeChannel ?? createChangeChannel();
+  try { channel?.postMessage("changed"); } catch { /* Focus/visibility still catches up if messaging is unavailable. */ }
+  if (channel && channel !== changeChannel) channel.close();
+}
 
 function database(): Promise<IDBPDatabase<LedgerDatabase>> {
   opening ??= openDB<LedgerDatabase>("bolta-khata", 2, {
@@ -98,6 +133,7 @@ async function writeStock<T>(operation: (transaction: StockTransaction) => Promi
     const result = await operation(transaction);
     await transaction.done;
     emit();
+    broadcastChange();
     return result;
   } catch (error) {
     try { transaction.abort(); } catch { /* An IndexedDB request can already have aborted it. */ }
@@ -376,5 +412,9 @@ export async function clearAll(): Promise<void> {
 /** Calls cb after every change. Returns an unsubscribe function. */
 export function subscribe(cb: () => void): () => void {
   listeners.add(cb);
-  return () => listeners.delete(cb);
+  startSync();
+  return () => {
+    listeners.delete(cb);
+    if (listeners.size === 0) stopSync?.();
+  };
 }

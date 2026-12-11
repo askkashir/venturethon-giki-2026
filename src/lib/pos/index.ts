@@ -143,9 +143,13 @@ async function describeEntry(input: NewEntry): Promise<PosMessage> {
         margin.markupPercent !== null ? `${money(margin.markupPercent)}% on cost` : null,
         margin.marginPercent !== null ? `${money(margin.marginPercent)}% of sales` : null,
       ].filter(Boolean).join(", ");
+      const percentagesUr = [
+        margin.markupPercent !== null ? `لاگت پر ${money(margin.markupPercent)} فیصد` : null,
+        margin.marginPercent !== null ? `فروخت پر ${money(margin.marginPercent)} فیصد` : null,
+      ].filter(Boolean).join("، ");
       extra = margin.belowCost
-        ? say(` Below cost: loss Rs ${money(-margin.profit)} (${percentages}).`, ` لاگت سے کم: نقصان ${money(-margin.profit)} روپے۔`)
-        : say(` Gross profit Rs ${money(margin.profit)} (${percentages}).`, ` مجموعی منافع ${money(margin.profit)} روپے، لاگت پر ${money(margin.markupPercent ?? 0)} فیصد۔`);
+        ? say(` Below cost: loss Rs ${money(-margin.profit)} (${percentages}).`, ` لاگت سے کم: نقصان ${money(-margin.profit)} روپے (${percentagesUr})۔`)
+        : say(` Gross profit Rs ${money(margin.profit)} (${percentages}).`, ` مجموعی منافع ${money(margin.profit)} روپے (${percentagesUr})۔`);
     }
   }
   return say(

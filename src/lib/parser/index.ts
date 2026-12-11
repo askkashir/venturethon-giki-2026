@@ -1,6 +1,7 @@
 import { recordTiming } from "../device-meter";
 import type { EntryType, ParseResult } from "../types";
 import { findNumbers, normalizeWord, type NumberSpan } from "./numbers";
+import { isLedgerStatement } from "./safety";
 
 const sales = new Set("becha beche bechi bechein becheen bechiin bika bikay bikey sold بیچا بیچے بیچی بیچیں بیچین بیچ بکا بکے بکی بکیں".split(" "));
 const purchases = new Set("khareeda khareede khareedi kharida kharide kharidi liya liye leen mangwaya mangwaye mangwai bought خریدا خریدے خریدی خریدیں لیا لیے منگوایا منگوائے منگوائی".split(" "));
@@ -131,7 +132,7 @@ export function parseUtterance(text: string): ParseResult {
   const words = repairHeard(normalizeWord(text))
     .replace(/(?<=\d)[,،٬](?=\d{2,3}(?:\D|$))/g, "")
     .match(/[\p{L}\p{M}]+|-?\d+(?:\.\d+)?/gu) ?? [];
-  const type = entryType(words);
+  const type = isLedgerStatement(text) ? entryType(words) : null;
   const spans = findNumbers(words);
   const item = getItem(words, spans, type);
   const trade = type === "sale" || type === "purchase" || (type === null && item !== null);

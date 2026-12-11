@@ -84,3 +84,34 @@ it("explicit total wins even when it equals the product unit price", () => {
   expect(parseWithCatalog("red mat 5 beche total 600", catalog).fields).toMatchObject({qty:5,total:600,unitPrice:120});
   expect(parseWithCatalog("red mat 5 beche 700 per piece", catalog).fields).toMatchObject({qty:5,total:3500,unitPrice:700});
 });
+
+
+describe("direct entry editor safety", () => {
+  it.each([
+    "red mat 2 beche 1200 nahi", "did I sell 2 red mat for 1200?",
+    "kya do red mat beche 1200", "دو ریڈ میٹ بارہ سو کے نہیں بیچے",
+    "suit ki qeemat mat badlo", "don't sell red mat 2 for 1200",
+    "show red mat sales 1200", "red mat sale price 700 kar do",
+    "can you sell two red mat for 1200", "red mat 2 beche 1200?",
+  ])("requires a type correction for %s", (text) => {
+    const parsed = parseWithCatalog(text, catalog);
+    expect(parsed.fields.type).toBeNull();
+    expect(parsed.missing).toContain("type");
+  });
+  it("still allows an actual sale of red mat and a paid electricity bill", () => {
+    expect(parseWithCatalog("red mat 2 beche 1200", catalog).fields.type).toBe("sale");
+    expect(parseWithCatalog("بجلی کا بل دو ہزار ادا کیا", catalog).fields).toMatchObject({type:"expense",total:2000});
+  });
+});
+
+
+it.each([
+  ["sold black carpet 800", 1, 800],
+  ["2 black carpet sold total 1500", 2, 1500],
+  ["customer bought black carpet 1122 for 1000", 1, 1000],
+  ["sold black carpet sku 1122 for 800", 1, 800],
+  ["black carpet sold 800", 1, 800],
+  ["black carpet sold آٹھ سو", 1, 800],
+])("preserves a custom sale amount and skips only clear SKU codes in %s", (text, qty, total) => {
+  expect(parseWithCatalog(text, catalog).fields).toMatchObject({type:"sale",item:"black carpet",qty,total});
+});

@@ -1,5 +1,6 @@
 import { parseUtterance } from "./parser";
-import { normalizeWord } from "./parser/numbers";
+import { findNumbers, normalizeWord } from "./parser/numbers";
+import { isLedgerStatement } from "./parser/safety";
 import type { ParseResult } from "./types";
 import type { Product } from "./store";
 
@@ -148,13 +149,18 @@ const digitsForEnglishNumbers = (text: string) =>
  */
 export function parseWithCatalog(text: string, products: Product[] | null | undefined): ParseResult {
   const plain = parseUtterance(text);
+  if (!isLedgerStatement(text)) return plain;
   const tokens = text.split(/\s+/).filter(Boolean);
   const span = products?.length ? findSpan(tokens, products) : null;
   if (!span) return plain;
   const named = span.product;
   let after = span.end;
-  if (/^sku$/i.test(tokens[after] ?? "")) after++;
-  if (/^\d{3,}$/.test(tokens[after] ?? "")) after++; // the SKU code, not a count or price
+  const explicitSku = /^sku$/i.test(tokens[after] ?? "");
+  if (explicitSku) after++;
+  // Legacy demo: "carpet 1122 for 1000". A lone amount is never a SKU.
+  const legacySku = /^\d{3,}$/.test(tokens[after] ?? "") && /^for$/i.test(tokens[after + 1] ?? "") &&
+    /^\d/.test(tokens[after + 2] ?? "");
+  if ((explicitSku || legacySku) && /^\d{3,}$/.test(tokens[after] ?? "")) after++;
   const before = span.start > 0 && /^sku$/i.test(tokens[span.start - 1]) ? span.start - 1 : span.start;
   // One placeholder word keeps a count and an amount apart ("do <item> panch sau").
   const rest = [...tokens.slice(0, before), "item", ...tokens.slice(after)].join(" ");
@@ -164,10 +170,17 @@ export function parseWithCatalog(text: string, products: Product[] | null | unde
   // A small lone number with no price word ("two black box") is a count, not an amount.
   const lone = again.fields.qty == null && again.fields.total != null && again.fields.total <= 99 &&
     !/\b(for|rs|rupees?|rupay|ka|ke|ki)\b|روپے|روپئے|کا|کے|کی/i.test(text);
-  const qty = lone ? (again.fields.total as number) : (again.fields.qty ?? 1);
+  const restWords: string[] = normalizeWord(digitsForEnglishNumbers(rest)).match(/[\p{L}\p{M}]+|-?\d+(?:\.\d+)?/gu) ?? [];
+  const numberSpans = findNumbers(restWords);
+  // "sold carpet 800": an amount immediately after the name is not 800 pieces.
+  const trailingAmount = again.fields.total == null && again.fields.qty != null && again.fields.qty >= 100 &&
+    numberSpans.length === 1 && numberSpans[0].start === restWords.indexOf("item") + 1 &&
+    !/^(pieces?|pcs?|units?|عدد|پیس|کلو|kg|meter|میٹر)$/u.test(restWords[numberSpans[0].end] ?? "")
+    ? again.fields.qty : null;
+  const qty = trailingAmount != null ? 1 : lone ? (again.fields.total as number) : (again.fields.qty ?? 1);
   const priced = named.price != null ? named.price * qty : null;
   // The spoken number is the price of one when it is the catalog price or "each/har/فی" is said.
-  const spoken = lone ? null : again.fields.total;
+  const spoken = trailingAmount ?? (lone ? null : again.fields.total);
   const totalSaid = tokens.some((w) => TOTAL_WORDS.has(normalizeWord(w)));
   const eachSaid = tokens.some((w) => EACH_WORDS.has(normalizeWord(w)));
   // parseUtterance already multiplies a price beside per/فی. Never multiply it twice.

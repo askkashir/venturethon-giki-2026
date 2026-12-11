@@ -92,3 +92,13 @@ describe("known speech-model mishearings", () => {
     expect(result.missing).toContain("total");
   });
 });
+
+
+it.each([
+  "suit 2 beche 3000 nahi", "کیا دو سوٹ تین ہزار کے بیچے", "احمد کو دو ہزار ادھار نہیں دیا",
+  "بجلی کا بل دو ہزار نہیں دیا", "what electricity expense was 2000?",
+])("direct parser does not turn a question or negation into a complete entry: %s", (text) => {
+  const result = parseUtterance(text);
+  expect(result.fields.type).toBeNull();
+  expect(result.missing).toContain("type");
+});
