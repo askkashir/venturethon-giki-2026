@@ -38,6 +38,12 @@ export function useSpeak(onText: (text: string) => void, onMicDenied: () => void
   const begin = useCallback(async () => {
     try {
       await startRecording();
+      // Released while the mic permission prompt was open: drop this capture.
+      if (!holding.current) {
+        await stopRecording().catch(() => undefined);
+        set({ phase: "notice", key: "holdHint" });
+        return;
+      }
       startedAt.current = performance.now();
       set({ phase: "listening" });
     } catch (err) {
