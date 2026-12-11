@@ -1,72 +1,81 @@
-// STUB (Claude): in-memory store with two demo entries so the UI has data.
-// Codex replaces with IndexedDB via `idb` (db "bolta-khata", store "entries", index on
-// createdAt). Keep every signature. All functions are async; subscribe fires after any change.
+import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import type { AddEntryOptions, Entry, NewEntry } from "./types";
 
-let entries: Entry[] = [
-  {
-    id: "demo-1",
-    type: "sale",
-    item: "suit",
-    qty: 3,
-    unit: null,
-    unitPrice: 1500,
-    total: 4500,
-    party: null,
-    heardText: "teen suit beche, paintaalees sau ke",
-    source: "sample",
-    createdAt: Date.now() - 60 * 60 * 1000,
-  },
-  {
-    id: "demo-2",
-    type: "expense",
-    item: "kiraya",
-    qty: null,
-    unit: null,
-    unitPrice: null,
-    total: 1500,
-    party: null,
-    heardText: "dukaan ka kiraya pandrah sau",
-    source: "sample",
-    createdAt: Date.now() - 30 * 60 * 1000,
-  },
-];
+interface LedgerDatabase extends DBSchema {
+  entries: {
+    key: string;
+    value: Entry;
+    indexes: { createdAt: number };
+  };
+}
+
+let opening: Promise<IDBPDatabase<LedgerDatabase>> | undefined;
 const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((cb) => cb());
+
+function database(): Promise<IDBPDatabase<LedgerDatabase>> {
+  opening ??= openDB<LedgerDatabase>("bolta-khata", 1, {
+    upgrade(db) {
+      db.createObjectStore("entries", { keyPath: "id" }).createIndex("createdAt", "createdAt");
+    },
+    terminated() {
+      opening = undefined;
+    },
+  }).catch((error: unknown) => {
+    opening = undefined;
+    throw error;
+  });
+  return opening;
+}
+
+function emit(): void {
+  for (const callback of listeners) {
+    try {
+      callback();
+    } catch (error) {
+      queueMicrotask(() => { throw error; });
+    }
+  }
+}
 
 export async function addEntry(input: NewEntry, options: AddEntryOptions = {}): Promise<Entry> {
   const now = Date.now();
   const createdAt = Math.min(options.createdAt ?? now, now);
   const entry: Entry = { ...input, id: crypto.randomUUID(), createdAt };
-  entries = [entry, ...entries];
+  const db = await database();
+  await db.add("entries", entry);
   emit();
   return entry;
 }
 
 export async function updateEntry(id: string, patch: Partial<NewEntry>): Promise<Entry> {
-  const current = entries.find((e) => e.id === id);
+  const db = await database();
+  const transaction = db.transaction("entries", "readwrite");
+  const current = await transaction.store.get(id);
   if (!current) throw new Error(`Entry ${id} not found`);
-  const updated = { ...current, ...patch };
-  entries = entries.map((e) => (e.id === id ? updated : e));
+  const updated = { ...current, ...patch, id: current.id, createdAt: current.createdAt };
+  await Promise.all([transaction.store.put(updated), transaction.done]);
   emit();
   return updated;
 }
 
 export async function deleteEntry(id: string): Promise<void> {
-  entries = entries.filter((e) => e.id !== id);
+  const db = await database();
+  await db.delete("entries", id);
   emit();
 }
 
 /** Entries with from <= createdAt < to (epoch ms), newest first. No args = all. */
 export async function listEntries(from = 0, to = Number.MAX_SAFE_INTEGER): Promise<Entry[]> {
-  return entries
-    .filter((e) => e.createdAt >= from && e.createdAt < to)
-    .sort((a, b) => b.createdAt - a.createdAt);
+  if (!(from < to)) return [];
+  const db = await database();
+  const entries = await db.getAllFromIndex("entries", "createdAt", IDBKeyRange.bound(from, to, false, true));
+  return entries.reverse();
 }
 
 /** "Clear my data" for shared phones: deletes every entry on this device. */
 export async function clearAll(): Promise<void> {
-  entries = [];
+  const db = await database();
+  await db.clear("entries");
   emit();
 }
 

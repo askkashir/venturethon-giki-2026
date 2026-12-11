@@ -1,57 +1,101 @@
-// STUB (Claude): rough sums so the UI shows numbers. Codex replaces with the real rules:
-// profit = for each sale, total minus (qty x latest purchase unitPrice of the same item
-// before that sale); null when no cost is known. Pure functions, no storage access.
-import type { CreditBalance, DaySummary, Entry, WeekReport } from "./types";
+import type { CreditBalance, DaySummary, Entry, ItemProfit, WeekReport } from "./types";
 
-const dayKey = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const dayKey = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+function emptySummary(): Omit<DaySummary, "date"> {
+  return { moneyIn: 0, moneyOut: 0, left: 0, profit: null, creditGiven: 0, entryCount: 0 };
+}
+
+function addProfit(sum: number | null, amount: number | null): number | null {
+  return amount === null ? sum : (sum ?? 0) + amount;
+}
+
+function saleProfits(entries: Entry[]): Map<Entry, number> {
+  const purchases = new Map<string, number>();
+  const profits = new Map<Entry, number>();
+  // At equal timestamps, a purchase has not occurred before a sale.
+  const chronological = [...entries].sort((a, b) =>
+    a.createdAt - b.createdAt || Number(a.type === "purchase") - Number(b.type === "purchase"));
+  for (const entry of chronological) {
+    if (!entry.item) continue;
+    const key = entry.item.trim().toLowerCase();
+    if (entry.type === "purchase" && entry.unitPrice !== null) {
+      purchases.set(key, entry.unitPrice);
+    } else if (entry.type === "sale" && entry.qty !== null) {
+      const cost = purchases.get(key);
+      if (cost !== undefined) profits.set(entry, entry.total - entry.qty * cost);
+    }
+  }
+  return profits;
+}
+
+function accumulate(summary: Omit<DaySummary, "date">, entry: Entry, profit: number | null): void {
+  if (entry.type === "sale" || entry.type === "credit_received") summary.moneyIn += entry.total;
+  if (entry.type === "purchase" || entry.type === "expense") summary.moneyOut += entry.total;
+  if (entry.type === "credit_given") summary.creditGiven += entry.total;
+  summary.left = summary.moneyIn - summary.moneyOut;
+  summary.profit = addProfit(summary.profit, profit);
+  summary.entryCount++;
+}
 
 export function summarizeDay(entries: Entry[], date: Date = new Date()): DaySummary {
   const key = dayKey(date);
-  const day = entries.filter((e) => dayKey(new Date(e.createdAt)) === key);
-  const sum = (types: Entry["type"][]) =>
-    day.filter((e) => types.includes(e.type)).reduce((s, e) => s + e.total, 0);
-  const moneyIn = sum(["sale", "credit_received"]);
-  const moneyOut = sum(["purchase", "expense"]);
-  return {
-    date: key,
-    moneyIn,
-    moneyOut,
-    left: moneyIn - moneyOut,
-    profit: null,
-    creditGiven: sum(["credit_given"]),
-    entryCount: day.length,
-  };
+  const profits = saleProfits(entries);
+  const summary = { date: key, ...emptySummary() };
+  for (const entry of entries) {
+    if (dayKey(new Date(entry.createdAt)) === key) accumulate(summary, entry, profits.get(entry) ?? null);
+  }
+  return summary;
 }
 
 export function weekReport(entries: Entry[], endDate: Date = new Date()): WeekReport {
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(endDate);
-    d.setDate(d.getDate() - (6 - i));
-    return summarizeDay(entries, d);
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(endDate);
+    date.setDate(date.getDate() - (6 - index));
+    return { date: dayKey(date), ...emptySummary() };
   });
-  const total = days.reduce(
-    (t, d) => ({
-      moneyIn: t.moneyIn + d.moneyIn,
-      moneyOut: t.moneyOut + d.moneyOut,
-      left: t.left + d.left,
-      profit: null,
-      creditGiven: t.creditGiven + d.creditGiven,
-      entryCount: t.entryCount + d.entryCount,
-    }),
-    { moneyIn: 0, moneyOut: 0, left: 0, profit: null as number | null, creditGiven: 0, entryCount: 0 },
-  );
-  return { from: days[0].date, to: days[6].date, days, total, topItems: [], credit: creditBalances(entries) };
+  const byDay = new Map(days.map((day) => [day.date, day]));
+  const total = emptySummary();
+  const items = new Map<string, ItemProfit>();
+  const profits = saleProfits(entries);
+  const afterWeek = new Date(endDate);
+  afterWeek.setHours(24, 0, 0, 0);
+
+  for (const entry of entries) {
+    const day = byDay.get(dayKey(new Date(entry.createdAt)));
+    if (!day) continue;
+    const profit = profits.get(entry) ?? null;
+    accumulate(day, entry, profit);
+    accumulate(total, entry, profit);
+    if (entry.type === "sale" && entry.item) {
+      const key = entry.item.trim().toLowerCase();
+      const item = items.get(key) ?? { item: entry.item, qtySold: 0, revenue: 0, profit: null };
+      item.qtySold += entry.qty ?? 0;
+      item.revenue += entry.total;
+      item.profit = addProfit(item.profit, profit);
+      items.set(key, item);
+    }
+  }
+
+  return {
+    from: days[0].date,
+    to: days[6].date,
+    days,
+    total,
+    topItems: [...items.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 5),
+    credit: creditBalances(entries.filter((entry) => entry.createdAt < afterWeek.getTime())),
+  };
 }
 
 export function creditBalances(entries: Entry[]): CreditBalance[] {
   const map = new Map<string, CreditBalance>();
-  for (const e of entries) {
-    if (!e.party || (e.type !== "credit_given" && e.type !== "credit_received")) continue;
-    const b = map.get(e.party) ?? { party: e.party, owed: 0, lastAt: 0 };
-    b.owed += e.type === "credit_given" ? e.total : -e.total;
-    b.lastAt = Math.max(b.lastAt, e.createdAt);
-    map.set(e.party, b);
+  for (const entry of entries) {
+    if (!entry.party || (entry.type !== "credit_given" && entry.type !== "credit_received")) continue;
+    const balance = map.get(entry.party) ?? { party: entry.party, owed: 0, lastAt: entry.createdAt };
+    balance.owed += entry.type === "credit_given" ? entry.total : -entry.total;
+    balance.lastAt = Math.max(balance.lastAt, entry.createdAt);
+    map.set(entry.party, balance);
   }
-  return [...map.values()].filter((b) => b.owed !== 0).sort((a, b) => b.owed - a.owed);
+  return [...map.values()].filter((balance) => balance.owed !== 0).sort((a, b) => b.owed - a.owed);
 }
