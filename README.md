@@ -1,49 +1,120 @@
-# Bolta Khata — speak, and the ledger writes itself
+# Bolta Khata: speak, and the ledger writes itself
 
 Built at Venturethon (GIKI), theme "AI for the Next Billion", 12 Dec 2026.
 
-A web app for small shopkeepers and home sellers in Pakistan who keep no written records.
-Hold a button, say in Urdu what you sold, bought, spent or gave on credit
-("teen suit beche, paintaalees sau ke"), check the card, and it is saved. A simple report shows
-money in, money out, what is left, profit and who owes you.
+Bolta Khata is a voice ledger for small shopkeepers in Pakistan. You hold a button and say in
+Urdu what you sold, bought, spent or gave on credit, for example "teen suit beche, paintaalees
+sau ke". The app writes it as a ledger entry, you check it on a card, and it is saved on your
+phone. A report shows money in, money out, what is left and who owes you. The design goal is
+that it works with no internet, no account and no typing.
 
-**Status: being built during the event.** This README describes the target; anything not
-built yet is marked in [HANDOFF.md](HANDOFF.md).
+**Live URL:** `[LIVE URL: add after the Vercel deploy]`
+
+## Status (read this first)
+The app screens are built. Parts of the core behind them are **still in progress** and are
+being built by a second agent on branch `core`:
+
+| Part | Status |
+|---|---|
+| Screens (`/app`, `/` showcase), Urdu and English strings | Built (main branch) |
+| Speech model in the browser (Shruti Urdu) | In progress. Tested in a separate experiment, not yet wired into the app |
+| Sentence parser (Urdu script, Roman Urdu, digits) | In progress. A placeholder runs today |
+| Saving on the device (IndexedDB) | In progress. A temporary in-memory store runs today |
+| Offline service worker | In progress. A placeholder file exists |
+| Demo audio samples | In progress |
+
+Live status is in [HANDOFF.md](HANDOFF.md). Until the real parts are merged, do not trust
+anything in this README beyond the table above.
+
+## Who it is for
+Small shopkeepers and home sellers in Pakistan: cloth shops, market stalls, women who sell
+crochet or stitched suits from home. Many keep no written records, or note only credit
+(udhaar), so they cannot say how much they earned this week.
+
+## Barriers it removes
+- **Language and literacy:** you speak Urdu instead of typing. English UI is the default and
+  Urdu is one tap away.
+- **Connectivity:** the speech model runs on the phone, so a sale can be recorded with no
+  internet after the first load.
+- **Affordability:** a web page. No install, no sign-up, no subscription. After the one-time
+  model download (about 32 MB) each entry costs Rs 0.
+- **Digital literacy:** one big button, then one card with "Theek hai" or "Dobara".
+
+## Try it
+- `/` is the showcase page for judges: the story, and the real measured numbers.
+- `/app` is the app. Start there.
+- **Not an Urdu speaker?** Tap **Try a sample**. It plays a pre-recorded sentence through the
+  same steps (speech to text, parse, confirm card). Samples and the demo week are labelled as
+  demo data in the app.
+- **Mic not working?** Tap **Type instead**.
 
 ## How it works
-- Speech is turned into text **on the device** by a small Urdu speech model running in the
-  browser (Web Worker + ONNX). No internet, no account, no cost per use.
-- A rule-based parser reads Urdu script and Roman Urdu: numbers ("paintaalees sau" = 4,500),
-  actions (becha, khareeda, kiraya, udhaar), items, units and names.
-- Entries stay on the phone (IndexedDB). Nothing is sent to a server.
-- Two pages: `/` is the presentation page (showcase, animated), `/app` is the real app
-  (light, no animation libraries).
+1. Hold the button. The browser records the microphone as 16 kHz mono audio.
+2. The audio goes to a Web Worker that runs the Shruti Urdu speech model (ONNX) through
+   `onnxruntime-web`. The model is downloaded once and then cached.
+3. A rule-based TypeScript parser turns the Urdu text into a ledger entry. It knows Urdu number
+   words ("paintaalees sau" = 4,500), action words (becha, khareeda, kiraya, udhaar, wapas),
+   units and names. It never guesses a missing amount: it asks.
+4. A confirm card shows what was understood. You fix anything wrong, then tap **Theek hai**.
+5. The entry is saved in IndexedDB on the phone. Totals are worked out from the saved entries.
+6. A service worker caches the app so it opens with no internet.
 
-## Run it
-Requires Node 20+ and npm.
+More detail: [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Run it locally
+Needs Node 20 or newer and npm.
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000 (showcase) and http://localhost:3000/app (app)
-npm test           # unit tests (parser, ledger, store)
-npm run build      # static export into out/
+npm run dev      # http://localhost:3000 (showcase) and http://localhost:3000/app
+npm test         # unit tests
+npm run build    # static export into out/
 ```
 
-## Project map
-| Path | What |
+`npm run build` writes plain static files to `out/`. There is no server to run.
+
+## Tech stack
+| Part | Choice |
 |---|---|
-| `src/app/` | Pages: `/` showcase, `/app` the app |
-| `src/components/` | UI components |
-| `src/content/strings.ts` | Every UI string in Urdu and English |
-| `src/lib/types.ts` | Shared data types (the contract between UI and core) |
-| `src/lib/parser/` | Urdu / Roman Urdu sentence to ledger entry |
-| `src/lib/store.ts`, `ledger.ts` | On-device storage and money maths |
-| `src/lib/speech/` | Microphone and on-device speech model |
-| `public/sw.js` | Offline service worker |
-| `docs/` | Spec, speech model test, test sentences, submission drafts |
+| App | Next.js (App Router) + TypeScript, static export |
+| Styling | Tailwind CSS v4 with CSS variables |
+| Speech to text | Shruti Urdu ONNX model, `onnxruntime-web`, in a Web Worker |
+| Understanding the sentence | Rule-based TypeScript parser |
+| Storage | IndexedDB through `idb` |
+| Offline | Hand-written service worker |
+| Showcase page only | GSAP and Lenis (not loaded by `/app`) |
+| Tests | Vitest |
+| Hosting | Vercel (static files) |
+
+## What we measured, and what we did not
+From our speech test ([docs/spike-offline-speech.md](docs/spike-offline-speech.md)), run on an
+8-core Apple-silicon Mac in Chrome:
+- Model download: 32 MB (onnxruntime-web adds its own wasm files; that total was not measured).
+- Speed: about 0.20 s for a 2.6 s clip. With the CPU slowed 6 times, about 1.7 s for the same
+  clip. First load at 6 times slowed took 53 s.
+- Accuracy: numbers were heard right in 10 of 12 shop sentences.
+
+## Honest limits
+- **Memory on a 2-3 GB phone is not proven.** The browser tab used about 1.8 GB on the Mac.
+  That may be too much for a budget phone. We have not tested on one.
+- The shop sentences in the test were spoken by a computer voice, not by real shopkeepers.
+  Real voices, phone microphones, noise and accents are untested.
+- The model gets words wrong. In the test, "dedh" (1.5) was heard as another word and "Ahmed"
+  as another name. That is why every entry goes through a confirm card.
+- Speech is Urdu only. The model's output has numbers as words, so the parser must convert them.
+- Multi-threading may be unavailable on a static host, so the model may run on one thread.
+- No cloud backup. If you clear browser data or lose the phone, the ledger is gone.
+
+## Credits
+- **Shruti Urdu** speech model, Apache-2.0.
+- **ONNX Runtime Web** (`onnxruntime-web`).
+- Noto Nastaliq Urdu font.
+- Libraries: Next.js, React, Tailwind CSS, `idb`, GSAP, Lenis, Vitest.
 
 ## Docs
-- [docs/SPEC.md](docs/SPEC.md) — what we are building and why
-- [AGENTS.md](AGENTS.md) — rules for the coding agents (two agents build in parallel)
-- [docs/CODEX.md](docs/CODEX.md) — brief for the core engineer
-- [HANDOFF.md](HANDOFF.md) — current status
+- [ARCHITECTURE.md](ARCHITECTURE.md): modules, data flow, privacy
+- [docs/SPEC.md](docs/SPEC.md): what we are building and why
+- [docs/spike-offline-speech.md](docs/spike-offline-speech.md): the speech model test
+- [docs/SUBMISSION.md](docs/SUBMISSION.md): Devpost text and station card
+- [AGENTS.md](AGENTS.md), [docs/CODEX.md](docs/CODEX.md): rules for the two coding agents
+- [HANDOFF.md](HANDOFF.md): current status
