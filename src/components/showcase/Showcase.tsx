@@ -1,250 +1,40 @@
 "use client";
 
-// Showcase page for judges, built as a mobile-load scratch card. GSAP + Lenis are imported
-// only here, so they never reach /app. Two authored moments: the hero's silver strip (scratch
-// it to see what the phone wrote) and the pinned sentence-to-row scrub. With reduced motion,
-// the strip starts revealed, nothing is pinned and Lenis is not started.
-import { useCallback, useEffect, useRef, useState } from "react";
+// Showcase page for judges. GSAP + Lenis are imported only here, so they never reach /app.
+// Motion explains the product (voice → written line → ledger row). With reduced motion,
+// everything is shown in its final state and Lenis is not started.
+import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import { showcase as S } from "@/content/showcase";
-import "./showcase.css";
 
-const BARS = 44;
+const BARS = 36;
 // Fixed bar heights (not random) so server and client render the same markup.
 const BAR_H = Array.from({ length: BARS }, (_, i) =>
   Math.round((0.25 + 0.75 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.45))) * 1000) / 1000,
 );
 
-function ArrowOut({ size = 18 }: { size?: number }) {
-  return (
-    <svg aria-hidden width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2">
-      <path d="M5 11 11 5M6 5h5v5" />
-    </svg>
-  );
-}
+const toneClass = { in: "text-in", out: "text-out", credit: "text-credit" } as const;
 
-function AppLink({ big = false }: { big?: boolean }) {
+function AppLink({ className = "" }: { className?: string }) {
   return (
-    <a href="/app" target="_blank" rel="noopener" className={`sc-cta ${big ? "sc-cta--big" : ""}`}>
+    <a
+      href="/app"
+      target="_blank"
+      rel="noopener"
+      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-stamp px-6 text-base font-semibold text-white hover:bg-stamp-deep ${className}`}
+    >
       {S.cta}
-      <ArrowOut size={big ? 22 : 18} />
+      <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M5 11 11 5M6 5h5v5" />
+      </svg>
     </a>
   );
 }
 
-function Perf() {
-  return <div className="sc-perf" aria-hidden />;
-}
-
-// Small seeded random, so the foil grain looks the same on every load.
-function rng(seed: number) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-type TicketState = "covered" | "speaking" | "scratching" | "revealed";
-
-function ScratchTicket() {
-  const box = useRef<HTMLDivElement>(null);
-  const foil = useRef<HTMLCanvasElement>(null);
-  const last = useRef<{ x: number; y: number } | null>(null);
-  const moves = useRef(0);
-  const touched = useRef(false);
-  const timers = useRef<number[]>([]);
-  const [state, setState] = useState<TicketState>("covered");
-  const stateRef = useRef<TicketState>("covered");
-  const set = (s: TicketState) => {
-    stateRef.current = s;
-    setState(s);
-  };
-
-  const paint = useCallback(() => {
-    const c = foil.current;
-    const b = box.current;
-    if (!c || !b) return;
-    const { width, height } = b.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    c.width = Math.round(width * dpr);
-    c.height = Math.round(height * dpr);
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.globalCompositeOperation = "source-over";
-    ctx.fillStyle = "#bcb8ae";
-    ctx.fillRect(0, 0, width, height);
-    const r = rng(1212);
-    for (let i = 0; i < (width * height) / 22; i++) {
-      ctx.fillStyle = r() > 0.4 ? "rgba(255,255,255,0.38)" : "rgba(52,47,38,0.16)";
-      ctx.fillRect(r() * width, r() * height, 1.4, 1.4);
-    }
-    const family = getComputedStyle(c).getPropertyValue("--font-sc").trim() || "sans-serif";
-    ctx.font = `800 15px ${family}, sans-serif`;
-    ctx.fillStyle = "rgba(48,43,34,0.34)";
-    const word = `${S.hero.foil}   ·   `;
-    const w = ctx.measureText(word).width;
-    for (let y = 28, row = 0; y < height; y += 30, row++) {
-      for (let x = row % 2 ? -w / 2 : 0; x < width; x += w) ctx.fillText(word, x, y);
-    }
-    last.current = null;
-    moves.current = 0;
-  }, []);
-
-  const cleared = () => {
-    const c = foil.current;
-    const ctx = c?.getContext("2d");
-    if (!c || !ctx) return 0;
-    const data = ctx.getImageData(0, 0, c.width, c.height).data;
-    let clear = 0;
-    let total = 0;
-    for (let i = 3; i < data.length; i += 4 * 24) {
-      total++;
-      if (data[i] < 128) clear++;
-    }
-    return total ? clear / total : 0;
-  };
-
-  const scratch = useCallback((x: number, y: number) => {
-    const ctx = foil.current?.getContext("2d");
-    if (!ctx) return;
-    ctx.globalCompositeOperation = "destination-out";
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.lineWidth = 46;
-    const p = last.current ?? { x: x - 0.1, y };
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y);
-    ctx.lineTo(x, y);
-    ctx.stroke();
-    last.current = { x, y };
-  }, []);
-
-  const reveal = () => set("revealed");
-
-  const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (stateRef.current !== "covered") return;
-    if (e.pointerType !== "mouse" && e.buttons === 0) return;
-    touched.current = true;
-    const rect = e.currentTarget.getBoundingClientRect();
-    scratch(e.clientX - rect.left, e.clientY - rect.top);
-    if (++moves.current % 10 === 0 && cleared() > 0.5) reveal();
-  };
-
-  // Play: the waveform "speaks", then a hand scratches the strip in a zigzag.
-  const play = useCallback(() => {
-    const b = box.current;
-    if (!b || stateRef.current === "speaking" || stateRef.current === "scratching") return;
-    paint();
-    set("speaking");
-    const t = window.setTimeout(() => {
-      set("scratching");
-      const { width, height } = b.getBoundingClientRect();
-      const pts: { x: number; y: number }[] = [];
-      const passes = Math.max(4, Math.ceil(height / 34));
-      for (let k = 0; k <= passes; k++) {
-        pts.push({ x: k % 2 ? width - 10 : 10, y: 12 + ((height - 24) * k) / passes });
-      }
-      const dur = 1300;
-      const start = performance.now();
-      last.current = null;
-      const step = (now: number) => {
-        const p = Math.min(1, (now - start) / dur);
-        const f = p * (pts.length - 1);
-        const i = Math.min(pts.length - 2, Math.floor(f));
-        const local = f - i;
-        scratch(pts[i].x + (pts[i + 1].x - pts[i].x) * local, pts[i].y + (pts[i + 1].y - pts[i].y) * local);
-        if (p < 1) requestAnimationFrame(step);
-        else set("revealed");
-      };
-      requestAnimationFrame(step);
-    }, 1900);
-    timers.current.push(t);
-  }, [paint, scratch]);
-
-  const cover = () => {
-    paint();
-    set("covered");
-  };
-
-  useEffect(() => {
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) {
-      set("revealed");
-      return;
-    }
-    paint();
-    const onResize = () => stateRef.current === "covered" && paint();
-    window.addEventListener("resize", onResize);
-    // Play once on its own if the visitor has not started scratching.
-    const t = window.setTimeout(() => !touched.current && play(), 1400);
-    const list = timers.current;
-    list.push(t);
-    return () => {
-      window.removeEventListener("resize", onResize);
-      list.forEach((id) => window.clearTimeout(id));
-    };
-  }, [paint, play]);
-
-  const busy = state === "speaking" || state === "scratching";
-
-  return (
-    <div className="sc-ticket" data-state={state}>
-      <div className="sc-said">
-        <button type="button" className="sc-play" onClick={play} disabled={busy}>
-          <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M4 2.5v11l9-5.5z" />
-          </svg>
-          {S.hero.play}
-        </button>
-        <span className="sc-label sc-said-label">{S.hero.said}</span>
-        <div className="sc-wave" aria-hidden>
-          {BAR_H.map((h, i) => (
-            <i key={i} style={{ ["--h" as string]: h, animationDelay: `${(i % 7) * 0.05}s` }} />
-          ))}
-        </div>
-        <p className="sc-said-text">“{S.hero.heardRoman}”</p>
-      </div>
-
-      <div className="sc-strip" ref={box}>
-        <div className="sc-strip-under">
-          {S.hero.row.map((c) => (
-            <div key={c.label} className="sc-cell">
-              <span className="sc-label">{c.label}</span>
-              <span className="sc-display sc-cell-val">{c.value}</span>
-            </div>
-          ))}
-          <div className="sc-strip-heard">
-            <span className="sc-display sc-stamp">{S.hero.saved}</span>
-            <p className="sc-ur" lang="ur" dir="rtl">
-              {S.hero.heardUr}
-            </p>
-          </div>
-        </div>
-        <canvas
-          ref={foil}
-          className="sc-foil"
-          aria-hidden
-          onPointerMove={onMove}
-          onPointerDown={onMove}
-          onPointerLeave={() => (last.current = null)}
-        />
-      </div>
-
-      <div className="sc-hint">
-        <span>{S.hero.hint}</span>
-        {state === "revealed" && (
-          <button type="button" onClick={cover}>
-            {S.hero.again}
-          </button>
-        )}
-      </div>
-    </div>
-  );
+function Kicker({ children }: { children: string }) {
+  return <p className="text-sm font-semibold text-stamp">{children}</p>;
 }
 
 export function Showcase() {
@@ -262,31 +52,101 @@ export function Showcase() {
     gsap.ticker.lagSmoothing(0);
 
     const ctx = gsap.context(() => {
-      // The day's money arrives line by line, then the unanswered total.
-      gsap.from("[data-tally] li", {
-        x: -24,
-        opacity: 0,
-        duration: 0.5,
-        stagger: 0.09,
-        ease: "power3.out",
-        scrollTrigger: { trigger: "[data-tally]", start: "top 75%" },
+      // Hero: copy rises in, then a looping demo: voice → Urdu line writes itself → row → stamp.
+      gsap.from("[data-rise]", { y: 28, opacity: 0, duration: 0.8, stagger: 0.08, ease: "power3.out", delay: 0.1 });
+
+      const demo = gsap.timeline({ repeat: -1, repeatDelay: 2.2, delay: 0.8 });
+      demo
+        .set("[data-heard]", { clipPath: "inset(0 0 0 100%)" })
+        .set("[data-cell]", { opacity: 0, y: 8 })
+        .set("[data-hero-stamp]", { opacity: 0, scale: 1.5 })
+        .set("[data-bar]", { scaleY: 0.15 })
+        .to("[data-bar]", {
+          scaleY: (i) => BAR_H[i],
+          duration: 0.22,
+          ease: "sine.inOut",
+          stagger: { each: 0.02, repeat: 5, yoyo: true },
+        })
+        .to("[data-bar]", { scaleY: 0.15, duration: 0.3 }, ">-0.1")
+        // Urdu is written right to left, so the line is revealed from the right edge.
+        .to("[data-heard]", { clipPath: "inset(0 0 0 0%)", duration: 1.4, ease: "power1.inOut" }, "<")
+        .to("[data-cell]", { opacity: 1, y: 0, duration: 0.4, stagger: 0.12, ease: "power2.out" }, ">-0.1")
+        .to("[data-hero-stamp]", { opacity: 1, scale: 1, duration: 0.25, ease: "back.out(2)" }, ">0.1");
+
+      // Section headings and blocks rise in as they enter.
+      gsap.utils.toArray<HTMLElement>("[data-reveal]").forEach((el) => {
+        gsap.from(el, {
+          y: 32,
+          opacity: 0,
+          duration: 0.8,
+          ease: "power3.out",
+          scrollTrigger: { trigger: el, start: "top 85%" },
+        });
       });
 
-      // Laptop: pin the sentence and scrub each spoken word into its ledger column.
+      // Problem: the day's money events stack up, then the question lands.
+      gsap.from("[data-event]", {
+        x: -24,
+        opacity: 0,
+        stagger: 0.15,
+        duration: 0.5,
+        ease: "power2.out",
+        scrollTrigger: { trigger: "[data-events]", start: "top 75%" },
+      });
+      gsap.from("[data-question]", {
+        opacity: 0,
+        y: 20,
+        duration: 0.7,
+        scrollTrigger: { trigger: "[data-question]", start: "top 85%" },
+      });
+
+      // How it works: each word lights up and fills its field. Pinned and scrubbed on wide
+      // screens; plays once on phones, where pinning feels heavy.
       const mm = gsap.matchMedia();
+      const buildWords = (tl: gsap.core.Timeline) => {
+        tl.set("[data-field-value]", { opacity: 0 });
+        S.how.words.forEach((w) => {
+          tl.to(`[data-word="${w.field}"]`, { color: "var(--stamp)", backgroundColor: "var(--stamp-wash)", duration: 0.3 })
+            .to(`[data-field="${w.field}"]`, { borderColor: "var(--stamp)", duration: 0.2 }, "<")
+            .to(`[data-field="${w.field}"] [data-field-value]`, { opacity: 1, duration: 0.3 }, "<0.1")
+            .to(`[data-word="${w.field}"]`, { color: "var(--ink)", backgroundColor: "transparent", duration: 0.3 }, ">0.2")
+            .to(`[data-field="${w.field}"]`, { borderColor: "var(--line)", duration: 0.2 }, "<");
+        });
+        tl.from("[data-how-stamp]", { opacity: 0, scale: 1.5, duration: 0.3, ease: "back.out(2)" });
+      };
       mm.add("(min-width: 900px)", () => {
         const tl = gsap.timeline({
-          scrollTrigger: { trigger: "[data-how]", pin: true, start: "top top", end: "+=1800", scrub: 0.6 },
+          scrollTrigger: { trigger: "[data-how-pin]", start: "top top", end: "+=1400", scrub: 0.6, pin: true },
         });
-        gsap.set("[data-val]", { opacity: 0, y: -48 });
-        gsap.set("[data-step]", { opacity: 0.35 });
-        S.how.words.forEach((w, i) => {
-          tl.to(`[data-word="${i}"]`, { backgroundColor: "#17140f", color: "#f3b21b", duration: 0.4 })
-            .to(`[data-val="${w.field}"]`, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, "<0.15")
-            .to(`[data-step="${i}"]`, { opacity: 1, duration: 0.3 }, "<")
-            .to(`[data-word="${i}"]`, { backgroundColor: "rgba(23,20,15,0)", color: "#17140f", duration: 0.3 }, "+=0.35");
+        buildWords(tl);
+      });
+      mm.add("(max-width: 899px)", () => {
+        const tl = gsap.timeline({ scrollTrigger: { trigger: "[data-how-pin]", start: "top 60%" } });
+        buildWords(tl);
+      });
+
+      // Offline: numbers count up from zero.
+      gsap.utils.toArray<HTMLElement>("[data-count]").forEach((el) => {
+        const target = Number(el.dataset.count);
+        const decimals = Number(el.dataset.decimals ?? 0);
+        const obj = { v: 0 };
+        gsap.to(obj, {
+          v: target,
+          duration: 1.2,
+          ease: "power2.out",
+          scrollTrigger: { trigger: el, start: "top 85%" },
+          onUpdate: () => {
+            el.textContent = obj.v.toFixed(decimals);
+          },
         });
-        tl.to({}, { duration: 0.6 });
+      });
+
+      // Offline: the signal bars drop out, the "saved" tick stays.
+      gsap.to("[data-signal]", {
+        opacity: 0.15,
+        stagger: 0.12,
+        duration: 0.3,
+        scrollTrigger: { trigger: "[data-signal-wrap]", start: "top 70%" },
       });
     }, root);
 
@@ -298,240 +158,269 @@ export function Showcase() {
   }, []);
 
   return (
-    <div ref={root} className="sc">
-      {/* Card front */}
-      <header className="sc-front">
-        <div className="sc-wrap">
-          <div className="sc-top">
-            <div>
-              <div className="sc-brand">
-                <span className="sc-display sc-wordmark">{S.name}</span>
-                <span className="sc-ur sc-brand-ur" lang="ur" dir="rtl">
-                  {S.nameUr}
-                </span>
-              </div>
-              <p className="sc-label sc-tagline">{S.tagline}</p>
-            </div>
-            <div className="sc-value">
-              <span className="sc-display sc-value-num">{S.hero.faceValue}</span>
-              <span className="sc-value-meta">
-                <span className="sc-label">{S.hero.faceLabel}</span>
-                <span>{S.hero.faceSub}</span>
-              </span>
-            </div>
-          </div>
-
-          <div className="sc-mast">
-            <h1 className="sc-display sc-h1">{S.hero.title}</h1>
-            <p className="sc-ur sc-h1-ur" lang="ur" dir="rtl">
-              {S.hero.titleUr}
-            </p>
-          </div>
-
-          <ScratchTicket />
-
-          <div className="sc-foot">
-            <p className="sc-body">{S.hero.body}</p>
-            <ol className="sc-fine">
-              {S.hero.steps.map((s, i) => (
-                <li key={s}>
-                  <span>{i + 1}</span>
-                  {s}
-                </li>
-              ))}
-            </ol>
-            <div className="sc-act">
-              <AppLink />
-              <p>{S.ctaNote}</p>
-            </div>
-          </div>
+    <div ref={root} className="bg-ground text-ink">
+      {/* Top bar */}
+      <header className="sticky top-0 z-20 border-b border-line bg-ground/95">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
+          <span className="flex items-baseline gap-3">
+            <span className="text-lg font-bold tracking-tight">{S.name}</span>
+            <span lang="ur" className="hidden text-base text-muted sm:inline" style={{ lineHeight: 1.6 }}>
+              {S.nameUr}
+            </span>
+          </span>
+          <AppLink className="min-h-11 px-5 text-sm" />
         </div>
       </header>
 
-      <Perf />
-
-      {/* The problem: the day's money, never counted */}
-      <section className="sc-night sc-sec">
-        <div className="sc-wrap sc-split">
+      <main>
+        {/* 1. Hero */}
+        <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 pt-14 pb-20 md:grid-cols-[1.05fr_1fr] md:pt-24 md:pb-28">
           <div>
-            <h2 className="sc-display sc-h2">{S.problem.title}</h2>
-            <p className="sc-lede">{S.problem.body}</p>
-            <p className="sc-q">
-              {S.problem.question}
-              <strong className="sc-display">{S.problem.answer}</strong>
+            <p data-rise className="text-sm font-semibold text-stamp">
+              {S.hero.kicker}
             </p>
+            <h1 data-rise className="mt-4 text-[2.6rem] leading-[1.02] font-extrabold tracking-[-0.03em] md:text-7xl">
+              {S.hero.title}
+            </h1>
+            <p data-rise lang="ur" dir="rtl" className="mt-4 text-2xl text-muted md:text-3xl" style={{ lineHeight: 2 }}>
+              {S.hero.titleUr}
+            </p>
+            <p data-rise className="mt-4 max-w-[34rem] text-lg leading-relaxed text-muted">
+              {S.hero.body}
+            </p>
+            <div data-rise className="mt-8 flex flex-wrap items-center gap-4">
+              <AppLink />
+              <span className="text-sm text-muted">{S.ctaNote}</span>
+            </div>
           </div>
-          <div>
-            <ol className="sc-tally" data-tally>
-              {S.problem.events.map((e) => (
-                <li key={e.label}>
-                  <span>{e.label}</span>
-                  <b className={`sc-tone-${e.tone}`}>{e.amount}</b>
+
+          {/* The khata page: voice in, written line, ledger row, stamp */}
+          <div data-rise className="relative rounded-3xl border border-line bg-surface p-6 shadow-[0_1px_0_var(--line)] md:p-8">
+            <div className="flex items-center gap-3">
+              <span className="grid h-10 w-10 place-items-center rounded-full bg-stamp text-white">
+                <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <rect x="9" y="3" width="6" height="12" rx="3" />
+                  <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+                </svg>
+              </span>
+              <div aria-hidden className="flex h-10 flex-1 items-center gap-[3px]">
+                {BAR_H.map((h, i) => (
+                  <span
+                    key={i}
+                    data-bar
+                    className="block h-full flex-1 origin-center rounded-full bg-stamp"
+                    style={{ transform: `scaleY(${h})` }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-6 border-t border-line pt-5">
+              <p className="text-xs font-semibold text-muted">Heard</p>
+              <p data-heard lang="ur" dir="rtl" className="mt-1 text-[1.7rem] md:text-3xl" style={{ lineHeight: 2.1 }}>
+                {S.hero.heardUr}
+              </p>
+              <p className="text-sm text-muted italic">“{S.hero.heardRoman}”</p>
+            </div>
+
+            <div className="relative mt-5 grid grid-cols-[1fr_1fr_auto_auto] items-baseline gap-x-4 rounded-2xl bg-ground px-4 py-4">
+              <span data-cell className="font-semibold">{S.hero.row.type}</span>
+              <span data-cell className="text-muted">{S.hero.row.item}</span>
+              <span data-cell className="tabular text-muted">{S.hero.row.qty}</span>
+              <span data-cell className="tabular text-xl font-bold text-in">{S.hero.row.total}</span>
+              <span
+                data-hero-stamp
+                className="absolute -top-4 right-4 rotate-[-8deg] rounded-md border-2 border-stamp px-2 py-0.5 text-xs font-extrabold tracking-wide text-stamp uppercase bg-surface"
+              >
+                {S.hero.saved}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* 2. Problem */}
+        <section className="border-t border-line bg-surface">
+          <div className="mx-auto grid max-w-6xl gap-12 px-5 py-20 md:grid-cols-2 md:py-28">
+            <div data-reveal>
+              <Kicker>{S.problem.kicker}</Kicker>
+              <h2 className="mt-3 text-4xl leading-tight font-extrabold tracking-[-0.02em] md:text-5xl">{S.problem.title}</h2>
+              <p className="mt-5 max-w-md text-lg leading-relaxed text-muted">{S.problem.body}</p>
+            </div>
+            <div>
+              <ul data-events className="divide-y divide-line rounded-2xl border border-line">
+                {S.problem.events.map((e) => (
+                  <li data-event key={e.label} className="flex items-baseline justify-between px-5 py-4">
+                    <span>{e.label}</span>
+                    <span className={`tabular font-semibold ${toneClass[e.tone as keyof typeof toneClass]}`}>{e.amount}</span>
+                  </li>
+                ))}
+              </ul>
+              <p data-question className="mt-6 text-2xl font-bold">
+                {S.problem.question} <span className="text-out">{S.problem.answer}</span>
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* 3. How it works (pinned on wide screens) */}
+        <section data-how-pin className="border-t border-line bg-ground">
+          <div className="mx-auto flex min-h-[100svh] max-w-6xl flex-col justify-center px-5 py-20">
+            <div data-reveal className="max-w-2xl">
+              <Kicker>{S.how.kicker}</Kicker>
+              <h2 className="mt-3 text-4xl leading-tight font-extrabold tracking-[-0.02em] md:text-5xl">{S.how.title}</h2>
+              <p className="mt-5 text-lg leading-relaxed text-muted">{S.how.body}</p>
+            </div>
+
+            <div className="mt-12 grid items-center gap-8 md:grid-cols-[1.1fr_1fr]">
+              <p lang="ur" dir="rtl" className="flex flex-wrap gap-x-2 text-4xl md:text-5xl" style={{ lineHeight: 2.2 }}>
+                {S.how.words.map((w) => (
+                  <span key={w.field} data-word={w.field} className="rounded-xl px-2">
+                    {w.ur}
+                  </span>
+                ))}
+              </p>
+              <div className="relative grid grid-cols-2 gap-3">
+                {S.how.fields.map((f) => {
+                  const w = S.how.words.find((x) => x.field === f.key)!;
+                  return (
+                    <div key={f.key} data-field={f.key} className="rounded-2xl border-2 border-line bg-surface px-4 py-3">
+                      <p className="text-xs font-semibold text-muted">{f.label}</p>
+                      <p data-field-value className={`tabular mt-1 text-2xl font-bold ${f.key === "total" ? "text-in" : ""}`}>
+                        {w.value}
+                      </p>
+                      <p className="text-xs text-muted italic">“{w.roman}”</p>
+                    </div>
+                  );
+                })}
+                <span
+                  data-how-stamp
+                  className="absolute -right-2 -bottom-4 rotate-[-8deg] rounded-md border-2 border-stamp bg-surface px-2 py-0.5 text-xs font-extrabold tracking-wide text-stamp uppercase"
+                >
+                  {S.hero.saved}
+                </span>
+              </div>
+            </div>
+
+            <ol data-reveal className="mt-16 grid gap-6 sm:grid-cols-2 md:grid-cols-4">
+              {S.how.steps.map((s) => (
+                <li key={s.n} className="border-t-2 border-ink pt-3">
+                  <p className="tabular text-sm font-bold text-stamp">{s.n}</p>
+                  <p className="mt-1 font-bold">{s.title}</p>
+                  <p className="mt-1 text-sm text-muted">{s.body}</p>
                 </li>
               ))}
             </ol>
-            <div className="sc-total">
-              <span className="sc-label sc-soft">Left at night</span>
-              <b aria-label="unknown">?</b>
+          </div>
+        </section>
+
+        {/* 4. Works offline */}
+        <section className="border-t border-line bg-ink text-ground">
+          <div className="mx-auto max-w-6xl px-5 py-20 md:py-28">
+            <div className="grid gap-10 md:grid-cols-[1fr_auto] md:items-end">
+              <div data-reveal className="max-w-2xl">
+                <p className="text-sm font-semibold text-on-ink-stamp">{S.offline.kicker}</p>
+                <h2 className="mt-3 text-4xl leading-tight font-extrabold tracking-[-0.02em] md:text-5xl">{S.offline.title}</h2>
+                <p className="mt-5 text-lg leading-relaxed text-on-ink">{S.offline.body}</p>
+              </div>
+              <div data-signal-wrap aria-hidden className="flex items-end gap-1.5">
+                {[14, 22, 30, 38].map((h) => (
+                  <span key={h} data-signal className="w-3 rounded-sm bg-ground" style={{ height: h }} />
+                ))}
+                <span className="ms-3 rounded-full border border-on-ink px-3 py-1 text-sm">Offline · still saving</span>
+              </div>
             </div>
-          </div>
-        </div>
-      </section>
 
-      {/* How it works: one sentence, four columns */}
-      <section className="sc-how" data-how>
-        <div className="sc-wrap sc-how-inner">
-          <div className="sc-how-head">
-            <h2 className="sc-display sc-h2">{S.how.title}</h2>
-            <p className="sc-lede">{S.how.body}</p>
-          </div>
-          <p className="sc-sentence" lang="ur" dir="ltr">
-            {S.how.words.map((w, i) => (
-              <span key={w.roman} className="sc-word" data-word={i}>
-                <span className="sc-ur" dir="rtl">
-                  {w.ur}
-                </span>
-                <small lang="en">{w.roman}</small>
-              </span>
-            ))}
-          </p>
-          <div className="sc-ledger">
-            {S.how.fields.map((f) => {
-              const word = S.how.words.find((w) => w.field === f.key);
-              return (
-                <div key={f.key}>
-                  <span className="sc-label">{f.label}</span>
-                  <span className="sc-display sc-cell-val" data-val={f.key}>
-                    {word?.value}
-                  </span>
+            <dl className="mt-14 grid gap-px overflow-hidden rounded-2xl bg-ink-line sm:grid-cols-2 md:grid-cols-4">
+              {S.offline.stats.map((s) => (
+                <div key={s.label} className="bg-ink p-6">
+                  <dt className="sr-only">{s.label}</dt>
+                  <dd>
+                    <span className="tabular text-5xl font-extrabold tracking-tight">
+                      <span data-count={s.value} data-decimals={s.decimals ?? 0}>
+                        {s.decimals ? s.value.toFixed(s.decimals) : s.value}
+                      </span>
+                      <span className="text-2xl">{s.suffix}</span>
+                    </span>
+                    <p className="mt-2 text-sm text-on-ink">{s.label}</p>
+                  </dd>
                 </div>
-              );
-            })}
-          </div>
-          <ol className="sc-steps">
-            {S.how.steps.map((s, i) => (
-              <li key={s.title} data-step={i}>
-                <h3>{s.title}</h3>
-                <p>{s.body}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-
-      <Perf />
-
-      {/* Offline: the back of the card */}
-      <section className="sc-paper sc-sec">
-        <div className="sc-wrap sc-split">
-          <div>
-            <h2 className="sc-display sc-h2">{S.offline.title}</h2>
-            <p className="sc-lede">{S.offline.body}</p>
-            <p className="sc-offline-mark">
-              <svg aria-hidden width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0" />
-                <circle cx="12" cy="19" r="1.2" fill="currentColor" />
-                <path d="M3 3l18 18" />
-              </svg>
-              Works with Wi-Fi and mobile data off.
+              ))}
+            </dl>
+            <p className="mt-6 flex flex-wrap items-baseline gap-x-3 text-lg">
+              <span className="text-3xl font-extrabold">{S.offline.zero}</span>
+              <span className="text-on-ink">{S.offline.zeroLabel}</span>
             </p>
+            <p className="mt-4 text-sm text-on-ink-faint">{S.offline.note}</p>
           </div>
-          <div>
-            <table className="sc-spec">
-              <tbody>
-                {S.offline.specs.map((s) => (
-                  <tr key={s.label}>
-                    <th scope="row">
-                      {s.label}
-                      <small>{s.sub}</small>
-                    </th>
-                    <td>{s.value}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="sc-note">{S.offline.note}</p>
-          </div>
-        </div>
-      </section>
+        </section>
 
-      <Perf />
-
-      {/* Who it's for */}
-      <section className="sc-sec">
-        <div className="sc-wrap">
-          <h2 className="sc-display sc-h2">{S.who.title}</h2>
-          <ul className="sc-who">
-            {S.who.people.map((p) => (
-              <li key={p.title}>
-                <div>
-                  <h3 className="sc-display">{p.title}</h3>
-                  <p>{p.body}</p>
-                </div>
-                <div className="sc-who-say">
-                  <p className="sc-ur" lang="ur" dir="rtl">
-                    {p.sayUr}
-                  </p>
-                  <span>“{p.say}”</span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      {/* What changes */}
-      <section className="sc-night sc-sec">
-        <div className="sc-wrap">
-          <h2 className="sc-display sc-h2">{S.change.title}</h2>
-          <div className="sc-change">
-            <div className="sc-before">
-              <h3 className="sc-display">{S.change.before.title}</h3>
-              <ul>
-                {S.change.before.items.map((t) => (
-                  <li key={t}>{t}</li>
-                ))}
-              </ul>
+        {/* 5. Who it's for */}
+        <section className="border-t border-line bg-ground">
+          <div className="mx-auto max-w-6xl px-5 py-20 md:py-28">
+            <div data-reveal className="max-w-2xl">
+              <Kicker>{S.who.kicker}</Kicker>
+              <h2 className="mt-3 text-4xl leading-tight font-extrabold tracking-[-0.02em] md:text-5xl">{S.who.title}</h2>
             </div>
-            <div className="sc-after">
-              <h3 className="sc-display">{S.change.after.title}</h3>
-              <ul>
-                {S.change.after.items.map((t) => (
-                  <li key={t}>{t}</li>
-                ))}
-              </ul>
+            <ul className="mt-12 grid gap-5 md:grid-cols-3">
+              {S.who.people.map((p) => (
+                <li data-reveal key={p.title} className="flex flex-col rounded-3xl border border-line bg-surface p-6">
+                  <p className="text-xl font-bold">{p.title}</p>
+                  <p className="mt-2 text-muted">{p.body}</p>
+                  <div className="mt-auto pt-6">
+                    <p lang="ur" dir="rtl" className="text-2xl" style={{ lineHeight: 2.1 }}>
+                      {p.sayUr}
+                    </p>
+                    <p className="text-sm text-muted">{p.say}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        {/* 6. What changes + CTA */}
+        <section className="border-t border-line bg-surface">
+          <div className="mx-auto max-w-6xl px-5 py-20 md:py-28">
+            <div data-reveal className="max-w-2xl">
+              <Kicker>{S.change.kicker}</Kicker>
+              <h2 className="mt-3 text-4xl leading-tight font-extrabold tracking-[-0.02em] md:text-5xl">{S.change.title}</h2>
+            </div>
+            <div className="mt-12 grid gap-5 md:grid-cols-2">
+              {[S.change.before, S.change.after].map((col, i) => (
+                <div
+                  data-reveal
+                  key={col.title}
+                  className={`rounded-3xl p-6 md:p-8 ${i ? "bg-stamp-wash" : "border border-line bg-ground"}`}
+                >
+                  <p className={`font-bold ${i ? "text-stamp" : "text-muted"}`}>{col.title}</p>
+                  <ul className="mt-4 space-y-3">
+                    {col.items.map((it) => (
+                      <li key={it} className="flex gap-3 text-lg">
+                        <span aria-hidden className={`mt-2.5 h-2 w-2 shrink-0 rounded-full ${i ? "bg-stamp" : "bg-line"}`} />
+                        {it}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+
+            <div data-reveal className="mt-20 flex flex-col items-start gap-5 border-t border-line pt-14 md:flex-row md:items-end md:justify-between">
+              <div>
+                <h2 className="text-4xl font-extrabold tracking-[-0.02em] md:text-6xl">{S.end.title}</h2>
+                <p lang="ur" dir="rtl" className="mt-2 text-2xl text-muted" style={{ lineHeight: 2 }}>
+                  {S.end.titleUr}
+                </p>
+                <p className="mt-2 text-muted">{S.end.body}</p>
+              </div>
+              <AppLink className="min-h-14 px-8 text-lg" />
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </main>
 
-      {/* The tear-off stub */}
-      <section className="sc-end">
-        <Perf />
-        <div className="sc-wrap">
-          <p className="sc-label sc-tear">
-            <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="6" cy="6" r="3" />
-              <circle cx="6" cy="18" r="3" />
-              <path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12" />
-            </svg>
-            {S.end.tear}
-          </p>
-          <div className="sc-end-grid">
-            <h2 className="sc-display sc-h2">{S.end.title}</h2>
-            <p className="sc-ur sc-end-ur" lang="ur" dir="rtl">
-              {S.end.titleUr}
-            </p>
-          </div>
-          <div className="sc-end-act">
-            <AppLink big />
-            <p>{S.end.body}</p>
-          </div>
-        </div>
-      </section>
-
-      <footer className="sc-night">
-        <p className="sc-wrap sc-credits sc-soft">{S.credits}</p>
+      <footer className="border-t border-line">
+        <p className="mx-auto max-w-6xl px-5 py-8 text-sm text-muted">{S.credits}</p>
       </footer>
     </div>
   );
