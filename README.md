@@ -53,7 +53,7 @@ crochet or stitched suits from home. Many keep no written records, or note only 
   same steps (speech to text, parse, confirm card). Samples and the demo week are labelled as
   demo data in the app.
 - **Mic not working?** Tap **Type instead**.
-- **Products → Pricing settings:** set a default markup on cost. A cost of 400 with 20% suggests 480; apply the suggestion explicitly. Actual sales show profit, percentage on cost and sales margin. Selling below cost shows a warning and remains allowed.
+- **Products → Pricing settings:** set a default markup on cost. Saving 20% updates products with a known cost: a cost of 400 becomes a selling price of 480. Products without a recorded cost keep their price. Actual sales show profit, percentage on cost and sales margin. Selling below cost shows a warning and remains allowed.
 - **Restocking:** enter the delivery quantity and its unit cost to average it with remaining stock. This updates inventory only; use a purchase entry instead when recording payment too. New sales retain their original cost even after later restocks.
 
 ## How it works

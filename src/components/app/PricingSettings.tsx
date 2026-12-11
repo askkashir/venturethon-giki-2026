@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { t, type Lang } from "@/content/strings";
 import { getDefaultMarkupPercent, setDefaultMarkupPercent, subscribe } from "@/lib/store";
 
@@ -9,6 +9,7 @@ const numericText = (value: string) => value
 
 export function PricingSettings({ lang, onValue }: { lang: Lang; onValue: (value: number) => void }) {
   const id = useId();
+  const panel = useRef<HTMLDetailsElement>(null);
   const [saved, setSaved] = useState<number | null>(null);
   const [draft, setDraft] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -48,13 +49,14 @@ export function PricingSettings({ lang, onValue }: { lang: Lang; onValue: (value
       onValue(percent);
       setDraft(undefined);
       setDone(true);
+      if (panel.current) panel.current.open = false;
     } catch { setError(true); }
     finally { setBusy(false); }
   };
 
   return (
-    <details className="mb-2 rounded-2xl border border-line bg-surface px-4">
-      <summary className="flex min-h-12 cursor-pointer items-center font-semibold">{t("pricingSettings", lang)}</summary>
+    <details ref={panel} className="mb-2 shrink-0 rounded-2xl border border-line bg-surface px-4">
+      <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-2 font-semibold">{t("pricingSettings", lang)}{done && <span role="status" className="text-sm text-stamp">{t("saved", lang)}</span>}</summary>
       <div className="flex flex-col gap-2 pb-4">
         <label htmlFor={id} className="text-sm font-semibold">{t("defaultMarkup", lang)}</label>
         <input id={id} inputMode="decimal" value={value} disabled={busy || saved === null}
@@ -63,11 +65,10 @@ export function PricingSettings({ lang, onValue }: { lang: Lang; onValue: (value
         <p className="text-xs text-muted">{t("markupHint", lang)}</p>
         {saved === null && !error && <p role="status" className="text-sm text-muted">{t("loading", lang)}</p>}
         {error && <p role="alert" className="text-sm text-out">{t("saveFailed", lang)}</p>}
-        {done && <p role="status" className="text-sm text-stamp">{t("saved", lang)}</p>}
         {saved === null && error ? (
           <button type="button" onClick={() => setRetry((value) => value + 1)} className="min-h-12 rounded-full border border-line px-4 font-semibold">{t("retry", lang)}</button>
         ) : (
-          <button type="button" onClick={save} disabled={busy || !valid || saved === null || percent === saved}
+          <button type="button" onClick={save} disabled={busy || !valid || saved === null}
             className="min-h-12 rounded-full border border-stamp px-4 font-semibold text-stamp disabled:opacity-40">
             {t(busy ? "saving" : "saveChanges", lang)}
           </button>

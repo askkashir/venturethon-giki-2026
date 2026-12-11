@@ -131,7 +131,7 @@ export const strings = {
   saveFailed: { ur: "محفوظ نہیں ہو سکا۔", en: "Could not save." },
   pricingSettings: { en: "Pricing settings", ur: "قیمت کی ترتیب" },
   defaultMarkup: { en: "Default profit on cost (%)", ur: "خرید پر طے شدہ منافع (%)" },
-  markupHint: { en: "20% adds Rs 80 to a cost of Rs 400. Suggestions never change prices automatically.", ur: "20% سے 400 روپے کی خرید پر 80 روپے بڑھتے ہیں۔ قیمت خود نہیں بدلتی۔" },
+  markupHint: { en: "Save updates every product with a known cost: cost + this percentage, rounded to whole rupees. At cost Rs 650, 30% sets Rs 845. Products without a cost stay unchanged.", ur: "محفوظ کرنے سے معلوم خرید والے تمام مال کی قیمت خرید اور اس فیصد کے مطابق پورے روپے میں بدل جائے گی۔ 650 کی خرید پر 30% سے قیمت 845 ہو گی۔ نامعلوم خرید والے مال کی قیمت نہیں بدلے گی۔" },
   suggestedPrice: { en: "Suggested selling price", ur: "تجویز کردہ فروخت قیمت" },
   applySuggestedPrice: { en: "Use suggested price", ur: "تجویز کردہ قیمت رکھیں" },
   deliveryUnitCost: { en: "New delivery: cost per unit", ur: "نیا مال: فی عدد خرید قیمت" },

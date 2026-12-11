@@ -1,6 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from "idb";
 import { normalizeLedgerItem } from "./parser";
-import { MAX_AMOUNT, type SaleCostSnapshot } from "./costing";
+import { MAX_AMOUNT, priceFromMarkup, type SaleCostSnapshot } from "./costing";
 import type { AddEntryOptions, Entry, NewEntry } from "./types";
 
 export interface Product {
@@ -332,6 +332,10 @@ export async function getDefaultMarkupPercent(): Promise<number> {
 export async function setDefaultMarkupPercent(percent: number): Promise<void> {
   if (!Number.isFinite(percent) || percent < 0 || percent > 10_000) throw new Error("Enter a profit percentage between 0 and 10,000.");
   await writeStock(async (transaction) => {
+    const products = transaction.objectStore("products");
+    for (const product of await products.getAll()) {
+      if (product.cost != null) await products.put({ ...product, price: priceFromMarkup(product.cost, percent) });
+    }
     await transaction.objectStore("inventoryMetadata").put(percent, "defaultMarkupPercent");
   });
 }

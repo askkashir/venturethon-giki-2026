@@ -48,8 +48,8 @@ Unknown profit stays null. Cash left (money in minus money out) is a separate me
 
 Product edits and priced deliveries use `saveProduct` in one IndexedDB transaction. Restocks average
 remaining inventory value with the new delivery; the inventory-only form does not create a ledger payment.
-`costing.ts` distinguishes markup on cost from margin on revenue. Default markup is stored locally and
-only suggests a price; the shopkeeper explicitly applies it. Below-cost sales are warned and allowed.
+`costing.ts` distinguishes markup on cost from margin on revenue. Default markup is stored locally. Saving it atomically reprices all products with a known cost;
+products without cost are skipped. Individual product forms also offer an explicit price suggestion. Below-cost sales are warned and allowed.
 Store subscriptions publish only after commit, use BroadcastChannel across tabs, and catch up on focus.
 UI subscriptions reject stale async reads; open product forms follow live values while preserving dirty fields.
 
