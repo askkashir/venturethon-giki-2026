@@ -66,6 +66,8 @@ export function EntrySheet({
   onSave,
   onDelete,
   onAgain,
+  saveError,
+  onCommand,
   onClose,
 }: {
   mode: EntrySheetMode;
@@ -77,6 +79,10 @@ export function EntrySheet({
   onSave: (input: NewEntry) => void;
   onDelete?: () => void;
   onAgain?: () => void;
+  /** Store refused the save (e.g. more sold than in stock); shown on the card. */
+  saveError?: string | null;
+  /** Type mode: send text that is not a ledger entry to the shop-command layer. */
+  onCommand?: (text: string) => void;
   onClose: () => void;
 }) {
   const [text, setText] = useState(parse?.heardText ?? "");
@@ -267,6 +273,21 @@ export function EntrySheet({
         </div>
 
         <div className="flex flex-col gap-2.5 pt-1">
+          {saveError !== null && saveError !== undefined && (
+            <p className="text-sm font-medium text-out" role="alert" lang={lang}>
+              {t("saveFailed", lang)}
+              {lang === "en" && saveError ? ` ${saveError}` : ""}
+            </p>
+          )}
+          {onCommand && text.trim() && (!fields.type || !fields.total) && (
+            <button
+              type="button"
+              onClick={() => onCommand(text.trim())}
+              className="h-14 rounded-full bg-stamp text-lg font-bold text-white active:bg-stamp-deep"
+            >
+              {t("sendCommand", lang)}
+            </button>
+          )}
           <button
             type="submit"
             disabled={!canSave}

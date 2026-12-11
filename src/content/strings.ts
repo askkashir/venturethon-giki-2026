@@ -105,6 +105,13 @@ export const strings = {
   amountTooBig: { ur: "یہ رقم ٹھیک نہیں لگتی۔ ایک کروڑ تک لکھیں۔", en: "That amount looks wrong. Up to 1 crore." },
   missingItem: { ur: "کیا چیز؟", en: "What item?" },
 
+  // Shop commands (price, stock, questions)
+  posYes: { ur: "ہاں، کر دیں", en: "Yes, do it" },
+  posAnswerHint: { ur: "بول کر جواب دیں، یا لکھ کر بھیجیں", en: "Answer by speaking, or type it and send" },
+  sendCommand: { ur: "سوال یا حکم بھیجیں", en: "Send as a question or command" },
+  commandHint: { ur: "مثلاً: سوٹ کی قیمت پندرہ سو کر دو", en: "e.g. suit ki qeemat pandrah sau kar do" },
+  saveFailed: { ur: "محفوظ نہیں ہو سکا۔", en: "Could not save." },
+
   // Entry types
   sale: { ur: "بیچا", en: "Sold" },
   purchase: { ur: "خریدا", en: "Bought" },

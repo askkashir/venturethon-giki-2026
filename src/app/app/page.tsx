@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TopBar } from "@/components/app/TopBar";
 import { NavTabs, type Tab } from "@/components/app/NavTabs";
 import { TodayView, STAMP_MS } from "@/components/app/TodayView";
@@ -10,12 +10,15 @@ import { EntrySheet, type EntrySheetMode } from "@/components/app/EntrySheet";
 import { SampleSheet } from "@/components/app/SampleSheet";
 import { ClearSheet } from "@/components/app/ClearSheet";
 import { Toast, type ToastMessage } from "@/components/app/Toast";
+import { ReplyCard } from "@/components/app/ReplyCard";
 import { useLang } from "@/hooks/useLang";
 import { useOnline } from "@/hooks/useOnline";
 import { useEntries, startOfDay } from "@/hooks/useEntries";
 import { useSpeak } from "@/hooks/useSpeak";
 import { summarizeDay, weekReport } from "@/lib/ledger";
 import { parseUtterance } from "@/lib/parser";
+import { createPosSession, type PosReply } from "@/lib/pos";
+import { speakPosResponse, stopPosSpeech } from "@/lib/pos/voice-output";
 import { addEntry, clearAll, deleteEntry, updateEntry } from "@/lib/store";
 import { isModelReady, transcribe } from "@/lib/speech/engine";
 import { loadSampleAudio } from "@/lib/samples";
@@ -29,26 +32,22 @@ type OpenSheet =
   | { kind: "clear" }
   | null;
 
-function timedParse(text: string): ParseResult {
-  const t0 = performance.now();
-  const result = parseUtterance(text);
-  recordTiming("parse", performance.now() - t0);
-  return result;
-}
-
 export default function AppScreen() {
   const { lang, toggle } = useLang();
   const online = useOnline();
   const [tab, setTab] = useState<Tab>("today");
   const [sheet, setSheet] = useState<OpenSheet>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  useEffect(() => setSaveError(null), [sheet]);
   const clearToast = useCallback(() => setToast(null), []);
 
   // One live list for everything; each screen takes the slice it needs.
   const all = useEntries(0);
   const today = useMemo(() => (all ? all.filter((e) => e.createdAt >= startOfDay()) : null), [all]);
-  const summary = useMemo(() => summarizeDay(today ?? []), [today]);
-  const report = useMemo(() => (all ? weekReport(all.filter((e) => e.createdAt >= startOfDay(6))) : null), [all]);
+  // Pass the full ledger: earlier purchases are the cost history behind today's profit.
+  const summary = useMemo(() => summarizeDay(all ?? []), [all]);
+  const report = useMemo(() => (all ? weekReport(all) : null), [all]);
 
   // Tick once a second while a stamp is showing, so it goes away on time.
   const [now, setNow] = useState(() => Date.now());
@@ -60,24 +59,63 @@ export default function AppScreen() {
     return () => clearInterval(id);
   }, [newest]);
 
-  const confirmText = useCallback((text: string, source: NewEntry["source"]) => {
-    setSheet({ kind: "entry", mode: "confirm", parse: timedParse(text), source });
+  // One command session per screen: it holds at most one draft (price, stock) until "haan".
+  const pos = useRef<ReturnType<typeof createPosSession> | null>(null);
+  pos.current ??= createPosSession();
+  const [reply, setReply] = useState<Exclude<PosReply, { kind: "entry" }> | null>(null);
+  const langRef = useRef(lang);
+  langRef.current = lang;
+
+  const confirmText = useCallback(async (text: string, source: NewEntry["source"]) => {
+    const t0 = performance.now();
+    let answer: PosReply;
+    try {
+      answer = await pos.current!.handle(text, source);
+    } catch {
+      // The command layer failed: the plain confirm card still works.
+      answer = { kind: "entry", entry: parseUtterance(text), source, canConfirmByVoice: false, message: { ur: "", en: "" } };
+    }
+    recordTiming("parse", performance.now() - t0);
+    if (answer.kind === "entry") {
+      // Ordinary entries are saved from the editable card, never by a stray "haan".
+      pos.current!.reset();
+      setReply(null);
+      setSheet({ kind: "entry", mode: "confirm", parse: answer.entry, source: answer.source });
+      return;
+    }
+    setSheet(null);
+    setReply(answer);
+    speakPosResponse(answer.message[langRef.current], langRef.current);
   }, []);
 
+  const closeReply = () => {
+    stopPosSpeech();
+    pos.current!.reset();
+    setReply(null);
+  };
+
   const speak = useSpeak(
-    (text) => confirmText(text, "voice"),
+    (text) => void confirmText(text, "voice"),
     () => setSheet({ kind: "entry", mode: "type", source: "typed" }),
   );
 
   const save = async (input: NewEntry) => {
     const current = sheet;
-    setSheet(null);
-    if (current?.kind === "entry" && current.mode === "edit" && current.entry) {
-      await updateEntry(current.entry.id, input);
-      setToast({ id: Date.now(), key: "saved" });
+    let saved: Entry;
+    try {
+      if (current?.kind === "entry" && current.mode === "edit" && current.entry) {
+        await updateEntry(current.entry.id, input);
+        setSheet(null);
+        setToast({ id: Date.now(), key: "saved" });
+        return;
+      }
+      saved = await addEntry(input);
+    } catch (error) {
+      // e.g. a sale larger than the recorded stock. Keep the card open so nothing is lost.
+      setSaveError(error instanceof Error ? error.message : "");
       return;
     }
-    const saved = await addEntry(input);
+    setSheet(null);
     setTab("today");
     setToast({ id: Date.now(), key: "saved", onUndo: () => void deleteEntry(saved.id) });
   };
@@ -124,12 +162,24 @@ export default function AppScreen() {
 
       {tab !== "report" && (
         <div className="mx-3">
+          {reply && (
+            <ReplyCard
+              reply={reply}
+              lang={lang}
+              onYes={() => void confirmText("haan", "typed")}
+              onNo={() => void confirmText("nahi", "typed")}
+              onClose={closeReply}
+            />
+          )}
           <SpeakDock
             lang={lang}
             state={speak.state}
             model={speak.model}
             level={speak.level}
-            onPress={speak.press}
+            onPress={() => {
+              stopPosSpeech();
+              speak.press();
+            }}
             onRelease={speak.release}
             onTypeInstead={() => setSheet({ kind: "entry", mode: "type", source: "typed" })}
             onTrySample={() => setSheet({ kind: "samples" })}
@@ -150,6 +200,8 @@ export default function AppScreen() {
           source={sheet.source}
           onSave={save}
           onClose={() => setSheet(null)}
+          saveError={saveError}
+          onCommand={sheet.mode === "type" ? (text) => void confirmText(text, "typed") : undefined}
           onAgain={sheet.mode === "confirm" ? () => setSheet(null) : undefined}
           onDelete={
             sheet.entry
