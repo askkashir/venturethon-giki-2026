@@ -2,65 +2,116 @@ import { parseUtterance } from "./parser";
 import type { ParseResult } from "./types";
 import type { Product } from "./store";
 
-/** The Urdu speech model writes English product words in Urdu script; map them back. */
-const URDU_SPELLINGS: Record<string, string> = {
-  بلیک: "black", کارپٹ: "carpet", قالین: "carpet", باکس: "box", ڈبہ: "box", ڈبا: "box", لیٹر: "liter", لٹر: "liter",
-  اسٹیل: "steel", فولٹر: "4 liter", فورلیٹر: "4 liter", فورٹر: "4 liter", فور: "4", چار: "4", سٹیل: "steel", بوتل: "bottle", ریڈ: "red", میٹ: "mat", وائٹ: "white", بالٹی: "bucket", بکٹ: "bucket",
+/*
+ * Product names are English ("4 liter box") but the speech model writes what it hears in Urdu
+ * letters, and spells it differently each time (باکس, بالکس, فولٹر, فور لیٹر). So names are
+ * matched by sound: both scripts become a consonant skeleton ("box" -> "bks", "بالکس" -> "blks")
+ * and the closest product within a small edit distance wins.
+ */
+
+const URDU_SOUND: Record<string, string> = {
+  ب: "b", پ: "p", ت: "t", ٹ: "t", ط: "t", ث: "s", س: "s", ص: "s", ج: "j", چ: "c", خ: "k",
+  د: "d", ڈ: "d", ذ: "z", ز: "z", ض: "z", ظ: "z", ژ: "z", ر: "r", ڑ: "r", ش: "S", غ: "g",
+  ف: "f", ق: "k", ک: "k", ك: "k", گ: "g", ل: "l", م: "m", ن: "n", ں: "n",
 };
 
-const words = (text: string) =>
-  text
+/** Urdu words that mean a product word rather than sound like it. */
+const URDU_MEANING: Record<string, string> = {
+  قالین: "carpet", ڈبہ: "box", ڈبا: "box", ڈبے: "box", بالٹی: "bucket", بوتل: "bottle", چار: "4",
+};
+
+/** Spoken forms of digits that appear inside product names ("4 liter box"). */
+const DIGIT_SOUNDS: Record<string, string[]> = {
+  "1": ["1", "one", "ek"], "2": ["2", "two", "do"], "3": ["3", "three", "teen"], "4": ["4", "four", "char"],
+  "5": ["5", "five", "panch"], "6": ["6", "six", "che"], "8": ["8", "eight", "aath"], "10": ["10", "ten", "das"],
+};
+
+function urduKey(word: string): string {
+  let out = "";
+  [...word].forEach((ch, i) => {
+    if (ch === "و") out += i === 0 ? "v" : "";
+    else if (ch === "ہ" || ch === "ح" || ch === "ھ") out += i === 0 ? "h" : "";
+    else out += URDU_SOUND[ch] ?? (/\d/.test(ch) ? ch : "");
+  });
+  return out;
+}
+
+function latinKey(word: string): string {
+  const w = word
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
-    .split(/\s+/)
-    .filter(Boolean)
-    .flatMap((w) => (URDU_SPELLINGS[w] ?? w).split(" "));
+    .replace(/wh/g, "v").replace(/ch/g, "c").replace(/sh/g, "S").replace(/th/g, "t").replace(/ph/g, "f")
+    .replace(/ck/g, "k").replace(/x/g, "ks").replace(/[cq]/g, "k").replace(/w/g, "v");
+  return w[0] === "h" ? "h" + w.slice(1).replace(/[aeiouyh]/g, "") : w.replace(/[aeiouyh]/g, "");
+}
 
-/** A heard word counts as a SKU word when equal, or one is the plural/prefix of the other (carpets / carpet). */
-const same = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+/** Consonant skeleton of one heard word, in either script; repeated letters collapse. */
+function soundKey(word: string): string {
+  const clean = word.replace(/[^\p{L}\p{N}]/gu, "");
+  const meant = URDU_MEANING[clean];
+  if (meant) return soundKey(meant);
+  const key = /[؀-ۿ]/.test(clean) ? urduKey(clean) : latinKey(clean);
+  return key.replace(/(.)\1+/g, "$1");
+}
 
-/** The catalog product whose every name word is in `text`. Longest name wins. */
-export function findProductIn(text: string, products: Product[]): Product | null {
-  const heard = words(text).filter((w) => w !== "sku");
-  let best: Product | null = null;
-  let bestLen = 0;
+/** Every way the product's name may sound: "4 liter box" -> "4ltrbks", "frltrbks", "crltrbks". */
+function nameKeys(item: string): string[] {
+  let keys = [""];
+  for (const word of item.trim().split(/\s+/)) {
+    const forms = (DIGIT_SOUNDS[word] ?? [word]).map(soundKey);
+    keys = keys.flatMap((k) => forms.map((f) => k + f));
+  }
+  return keys.map((k) => k.replace(/(.)\1+/g, "$1"));
+}
+
+function editDistance(a: string, b: string): number {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = row[0];
+    row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const keep = row[j];
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = keep;
+    }
+  }
+  return row[b.length];
+}
+
+const allowedEdits = (length: number) => (length <= 3 ? 0 : length <= 5 ? 1 : length <= 8 ? 2 : 3);
+
+interface Span {
+  product: Product;
+  start: number;
+  end: number;
+}
+
+/** The product whose name sounds closest to some run of words in `text`, and where it sits. */
+function findSpan(tokens: string[], products: Product[]): Span | null {
+  const keys = tokens.map(soundKey);
+  let best: (Span & { score: number }) | null = null;
   for (const product of products) {
-    const name = words(product.item);
-    if (!name.length || !name.every((n) => heard.some((h) => same(h, n)))) continue;
-    if (name.length > bestLen) {
-      best = product;
-      bestLen = name.length;
+    const variants = nameKeys(product.item).filter(Boolean);
+    const size = product.item.trim().split(/\s+/).length;
+    for (let start = 0; start < tokens.length; start++) {
+      if (!keys[start]) continue;
+      for (let len = 1; len <= Math.min(size + 1, 4) && start + len <= tokens.length; len++) {
+        const heard = keys.slice(start, start + len).join("").replace(/(.)\1+/g, "$1");
+        for (const name of variants) {
+          const distance = editDistance(heard, name);
+          if (distance > allowedEdits(name.length)) continue;
+          // Closer wins; on a tie the longer, more specific name wins ("black box" over "box").
+          const score = 1 - distance / Math.max(name.length, heard.length) + name.length / 1000;
+          if (!best || score > best.score) best = { product, start, end: start + len, score };
+        }
+      }
     }
   }
   return best;
 }
 
-/** `text` with the product's name words (and the word "SKU") taken out, so its digits are not read as an amount. */
-export function withoutProduct(text: string, product: Product): string {
-  const name = words(product.item);
-  const used = new Set<number>();
-  let placed = false;
-  const tokens = text.split(/(\s+)/);
-  return tokens
-    .map((token) => {
-      const ws = words(token);
-      if (!ws.length) return token;
-      if (ws.length === 1 && ws[0] === "sku") return "";
-      const picks: number[] = [];
-      for (const w of ws) {
-        const i = name.findIndex((n, idx) => !used.has(idx) && !picks.includes(idx) && same(w, n));
-        if (i < 0) return token;
-        picks.push(i);
-      }
-      picks.forEach((i) => used.add(i));
-      // Keep one placeholder word so a count and an amount stay apart ("do <item> panch sau").
-      if (placed) return "";
-      placed = true;
-      return "item";
-    })
-    .join("")
-    .replace(/\s+/g, " ")
-    .trim();
+/** The catalog product named somewhere in `text`, if any. */
+export function findProductIn(text: string, products: Product[]): Product | null {
+  return findSpan(text.split(/\s+/).filter(Boolean), products)?.product ?? null;
 }
 
 const ENGLISH_NUMBERS: Record<string, number> = {
@@ -71,30 +122,32 @@ const ENGLISH_NUMBERS: Record<string, number> = {
 const digitsForEnglishNumbers = (text: string) =>
   text.replace(/\b[a-z]+\b/gi, (w) => String(ENGLISH_NUMBERS[w.toLowerCase()] ?? w));
 
-/** A product's own code ("black carpet 1122") must not be read as a quantity or amount. */
-function dropSkuCode(text: string, product: Product): string {
-  const name = product.item.trim().split(/\s+/).pop() ?? "";
-  const tail = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return text.replace(new RegExp(`(${tail}s?)\\s+(?:sku\\s*)?\\d{3,}\\b`, "i"), "$1");
-}
-
 /**
- * Parse a sentence that may name a catalog product ("customer bought black carpet 1122 for 1000").
- * The product name wins over the parser's guess, its code is ignored, and a missing amount
- * falls back to the catalog price. Returns the plain parse when no product is named.
+ * Parse a sentence that may name a catalog product, in any order: "do 4 liter box panch sau",
+ * "customer bought black carpet 1122 for 1000". The product name wins over the parser's guess,
+ * the SKU code after it is ignored, and a missing amount falls back to the catalog price.
  */
 export function parseWithCatalog(text: string, products: Product[] | null | undefined): ParseResult {
   const plain = parseUtterance(text);
-  const named = products ? findProductIn(text, products) : null;
-  if (!named) return plain;
-  const again = parseUtterance(digitsForEnglishNumbers(withoutProduct(dropSkuCode(text, named), named)));
-  const type = /\b(customer|sold|sell|sale|gaahak|گاہک)\b/i.test(text) ? "sale" : (again.fields.type ?? plain.fields.type ?? "sale");
+  const tokens = text.split(/\s+/).filter(Boolean);
+  const span = products?.length ? findSpan(tokens, products) : null;
+  if (!span) return plain;
+  const named = span.product;
+  let after = span.end;
+  if (/^sku$/i.test(tokens[after] ?? "")) after++;
+  if (/^\d{3,}$/.test(tokens[after] ?? "")) after++; // the SKU code, not a count or price
+  const before = span.start > 0 && /^sku$/i.test(tokens[span.start - 1]) ? span.start - 1 : span.start;
+  // One placeholder word keeps a count and an amount apart ("do <item> panch sau").
+  const rest = [...tokens.slice(0, before), "item", ...tokens.slice(after)].join(" ");
+  const again = parseUtterance(digitsForEnglishNumbers(rest));
+  const type = /\b(customer|sold|sell|sale|gaahak)\b|گاہک/i.test(text) ? "sale" : (again.fields.type ?? plain.fields.type ?? "sale");
   if (type !== "sale" && type !== "purchase") return plain;
   // A small lone number with no price word ("two black box") is a count, not an amount.
   const lone = again.fields.qty == null && again.fields.total != null && again.fields.total <= 99 &&
-    !/\b(for|rs|rupees?|rupay|ka|ke|ki)\b|روپے|کا|کے|کی/i.test(text);
+    !/\b(for|rs|rupees?|rupay|ka|ke|ki)\b|روپے|روپئے|کا|کے|کی/i.test(text);
   const qty = lone ? (again.fields.total as number) : (again.fields.qty ?? 1);
-  const total = lone ? (named.price != null ? named.price * qty : null) : (again.fields.total ?? (named.price != null ? named.price * qty : null));
+  const priced = named.price != null ? named.price * qty : null;
+  const total = lone ? priced : (again.fields.total ?? priced);
   return {
     ...again,
     fields: { ...again.fields, type, item: named.item, qty, total },
@@ -102,7 +155,7 @@ export function parseWithCatalog(text: string, products: Product[] | null | unde
   };
 }
 
-/** Loose match of an item field to the catalog (exact name first, then word match). */
+/** Loose match of an item field to the catalog (exact name first, then by sound). */
 export function matchItem(item: string, products: Product[]): Product | null {
   const key = item.trim().toLowerCase();
   if (!key) return null;
