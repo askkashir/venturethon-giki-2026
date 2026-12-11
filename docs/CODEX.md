@@ -26,6 +26,11 @@ other context than this repo, so read this file fully, then `AGENTS.md`, then `d
   `parseUtterance`, `startRecording`, `stopRecording`, `subscribeLevel`, `loadModel`,
   `getModelState`, `subscribeModelState`, `transcribe`, `SAMPLES`, `loadSampleAudio`,
   `getDeviceStats`, `registerServiceWorker`. Keep them all.
+- **Contract change (Raja approved, 02:05):** `addEntry(input, options?)` now takes an optional
+  `AddEntryOptions` (`{ createdAt?: number }`, in `types.ts`). Store `options.createdAt`,
+  clamped to `Date.now()` at most; default `Date.now()`. The stub in `store.ts` already does
+  this; keep that behaviour in your IndexedDB version and add a test for it. Log it in
+  `docs/CORE-NOTES.md`. The UI uses it only to seed a demo week labelled as demo.
 - Demo data: when your store replaces the stub, start **empty**. The UI has a "Try a sample"
   button that adds entries with `source: "sample"` through `addEntry`; you do not seed anything.
 
@@ -121,7 +126,8 @@ Each chunk: build, `npm test` and `npm run build` pass, commit, push `core`.
 
 ### C2 — Store and ledger (by 03:10)
 - `src/lib/store.ts`: IndexedDB with `idb` (installed). DB `bolta-khata`, store `entries`
-  (keyPath `id`), index on `createdAt`. Same signatures as the stub. `subscribe` must fire after
+  (keyPath `id`), index on `createdAt`. Same signatures as the stub, including the optional
+  `options.createdAt` on `addEntry` (clamp to now). `subscribe` must fire after
   every add/update/delete/clear. Remove the stub's demo entries: the UI seeds demo data itself
   when asked, labelled as demo.
 - `src/lib/ledger.ts`: pure functions. Money in = sale + credit_received. Money out = purchase +

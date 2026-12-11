@@ -1,7 +1,7 @@
 // STUB (Claude): in-memory store with two demo entries so the UI has data.
 // Codex replaces with IndexedDB via `idb` (db "bolta-khata", store "entries", index on
 // createdAt). Keep every signature. All functions are async; subscribe fires after any change.
-import type { Entry, NewEntry } from "./types";
+import type { AddEntryOptions, Entry, NewEntry } from "./types";
 
 let entries: Entry[] = [
   {
@@ -34,8 +34,10 @@ let entries: Entry[] = [
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((cb) => cb());
 
-export async function addEntry(input: NewEntry): Promise<Entry> {
-  const entry: Entry = { ...input, id: crypto.randomUUID(), createdAt: Date.now() };
+export async function addEntry(input: NewEntry, options: AddEntryOptions = {}): Promise<Entry> {
+  const now = Date.now();
+  const createdAt = Math.min(options.createdAt ?? now, now);
+  const entry: Entry = { ...input, id: crypto.randomUUID(), createdAt };
   entries = [entry, ...entries];
   emit();
   return entry;

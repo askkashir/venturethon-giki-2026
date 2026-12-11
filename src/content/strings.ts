@@ -45,6 +45,12 @@ export const strings = {
     ur: "یہ نمونے ہیں۔ ان سے بنا حساب «نمونہ» لکھا جائے گا۔",
     en: "These are demo sentences. Entries from them are marked Demo.",
   },
+  demoWeek: { ur: "پورے ہفتے کا نمونہ بھریں", en: "Fill a demo week" },
+  demoWeekNote: {
+    ur: "پچھلے 7 دنوں کا نمونہ حساب، تاکہ رپورٹ دیکھ سکیں",
+    en: "Adds 7 days of demo entries so you can see the report",
+  },
+  demoWeekAdded: { ur: "نمونے کا ہفتہ بھر دیا", en: "Demo week added" },
 
   // Entries screen
   all: { ur: "سب", en: "All" },

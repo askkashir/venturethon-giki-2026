@@ -35,6 +35,15 @@ export interface Entry {
 /** A new entry before it is saved: id and createdAt are added by the store. */
 export type NewEntry = Omit<Entry, "id" | "createdAt">;
 
+/**
+ * Options for store.addEntry (contract change approved by Raja, 12 Dec 02:05 PKT).
+ * createdAt lets the UI seed a labelled demo week; only ever used with source "sample".
+ * The store clamps it to now at most, so nothing can be dated in the future.
+ */
+export interface AddEntryOptions {
+  createdAt?: number; // epoch ms; default Date.now()
+}
+
 /** Fields of an entry the parser can fill. */
 export type ParsedFields = Pick<Entry, "type" | "item" | "qty" | "unit" | "unitPrice" | "total" | "party">;
 

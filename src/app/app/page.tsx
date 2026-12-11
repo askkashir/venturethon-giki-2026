@@ -20,6 +20,7 @@ import { addEntry, clearAll, deleteEntry, updateEntry } from "@/lib/store";
 import { isModelReady, transcribe } from "@/lib/speech/engine";
 import { loadSampleAudio } from "@/lib/samples";
 import { recordTiming } from "@/lib/device-meter";
+import { demoWeek } from "@/content/demoWeek";
 import type { CreditBalance, Entry, NewEntry, ParseResult, Sample } from "@/lib/types";
 
 type OpenSheet =
@@ -96,6 +97,13 @@ export default function AppScreen() {
     confirmText(text, "sample");
   };
 
+  const fillDemoWeek = async () => {
+    setSheet(null);
+    for (const { input, createdAt } of demoWeek()) await addEntry(input, { createdAt });
+    setTab("report");
+    setToast({ id: Date.now(), key: "demoWeekAdded" });
+  };
+
   const paidBack = (c: CreditBalance) =>
     setSheet({ kind: "entry", mode: "type", prefill: { type: "credit_received", party: c.party, total: String(c.owed) }, source: "typed" });
 
@@ -155,7 +163,7 @@ export default function AppScreen() {
           }
         />
       )}
-      {sheet?.kind === "samples" && <SampleSheet lang={lang} onPick={pickSample} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "samples" && <SampleSheet lang={lang} onPick={pickSample} onDemoWeek={fillDemoWeek} onClose={() => setSheet(null)} />}
       {sheet?.kind === "clear" && (
         <ClearSheet
           lang={lang}
