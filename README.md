@@ -8,23 +8,21 @@ sau ke". The app writes it as a ledger entry, you check it on a card, and it is 
 phone. A report shows money in, money out, what is left and who owes you. The design goal is
 that it works with no internet, no account and no typing.
 
-**Live URL:** `[LIVE URL: add after the Vercel deploy]`
+Repository: [askkashir/venturethon-giki-2026](https://github.com/askkashir/venturethon-giki-2026). A public deployment URL is not recorded here yet.
 
 ## Status (read this first)
-The app screens are built. Parts of the core behind them are **still in progress** and are
-being built by a second agent on branch `core`:
+The browser speech engine, offline storage and POS screens are implemented. The command layer is deterministic and runs locally; no LLM or cloud AI is used.
 
 | Part | Status |
 |---|---|
-| Screens (`/app`, `/` showcase), Urdu and English strings | Built (main branch) |
-| Speech model in the browser (Shruti Urdu) | In progress. Tested in a separate experiment, not yet wired into the app |
-| Sentence parser (Urdu script, Roman Urdu, digits) | In progress. A placeholder runs today |
-| Saving on the device (IndexedDB) | In progress. A temporary in-memory store runs today |
-| Offline service worker | In progress. A placeholder file exists |
-| Demo audio samples | In progress |
+| Urdu/English POS screens, product editing and pricing settings | Built and tested in mobile-size Chrome |
+| Shruti Urdu speech in a Web Worker | Working; existing model unchanged |
+| Urdu script, Roman Urdu and digit parser | Tested, with safe incomplete/refusal states |
+| IndexedDB ledger and live inventory | Atomic writes, updates across tabs |
+| Weighted purchase costs and sale profit/loss | Implemented, including immutable cost for new sales |
+| Offline service worker and three synthetic audio samples | Production offline reload and actual inference verified |
 
-Live status is in [HANDOFF.md](HANDOFF.md). Until the real parts are merged, do not trust
-anything in this README beyond the table above.
+Current verification and limitations are in [HANDOFF.md](HANDOFF.md) and [docs/CORE-NOTES.md](docs/CORE-NOTES.md). Physical-phone and real shopkeeper speech testing remain outstanding.
 
 ## Who it is for
 Small shopkeepers and home sellers in Pakistan: cloth shops, market stalls, women who sell
@@ -47,6 +45,8 @@ crochet or stitched suits from home. Many keep no written records, or note only 
   same steps (speech to text, parse, confirm card). Samples and the demo week are labelled as
   demo data in the app.
 - **Mic not working?** Tap **Type instead**.
+- **Products → Pricing settings:** set a default markup on cost. A cost of 400 with 20% suggests 480; apply the suggestion explicitly. Actual sales show profit, percentage on cost and sales margin. Selling below cost shows a warning and remains allowed.
+- **Restocking:** enter the delivery quantity and its unit cost to average it with remaining stock. This updates inventory only; use a purchase entry instead when recording payment too. New sales retain their original cost even after later restocks.
 
 ## How it works
 1. Hold the button. The browser records the microphone as 16 kHz mono audio.

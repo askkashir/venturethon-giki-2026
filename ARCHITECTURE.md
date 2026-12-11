@@ -3,9 +3,9 @@
 Bolta Khata is a static website. Everything runs in the browser. There is no server, no API
 and no key.
 
-Status note: the UI is built. The real parser, speech engine, IndexedDB store and service
-worker are **in progress** on branch `core`. Today those modules are placeholders with the
-final function names, so the UI already works against them. This file describes the target.
+The parser, speech worker, IndexedDB store, offline caching and POS screens are implemented.
+Production Chrome checks cover live updates across tabs, markup suggestions, actual sale profit/loss,
+weighted restocks, expense/credit questions and offline reload. Phone and real-speaker testing remain outstanding.
 
 ## Data flow
 ```
@@ -42,8 +42,16 @@ as demo data.
 
 Money rules (in `ledger.ts`): money in is sales plus credit received. Money out is purchases
 plus expenses. Credit given (udhaar) is shown separately and is not money out. Profit for a sale
-is its total minus quantity times the latest purchase price of the same item. If no cost is
-known, profit is null and the UI shows money in minus money out instead.
+is its total minus quantity times the weighted inventory cost saved when that sale was recorded.
+Later restocks do not rewrite this snapshot. Legacy sales without snapshots retain the historical purchase-cost fallback.
+Unknown profit stays null. Cash left (money in minus money out) is a separate metric.
+
+Product edits and priced deliveries use `saveProduct` in one IndexedDB transaction. Restocks average
+remaining inventory value with the new delivery; the inventory-only form does not create a ledger payment.
+`costing.ts` distinguishes markup on cost from margin on revenue. Default markup is stored locally and
+only suggests a price; the shopkeeper explicitly applies it. Below-cost sales are warned and allowed.
+Store subscriptions publish only after commit, use BroadcastChannel across tabs, and catch up on focus.
+UI subscriptions reject stale async reads; open product forms follow live values while preserving dirty fields.
 
 ## Two routes, kept apart
 - `/` is the showcase. It is the only route that imports GSAP and Lenis.
@@ -61,6 +69,9 @@ function signatures.
 
 Changing the contract needs a note in `docs/CORE-NOTES.md` and Raja's approval. Codex pushes
 `core` after each chunk. Claude tests it and merges it into `main`.
+
+Raja subsequently authorized Codex to finish the remaining UI while Claude was near its usage limit.
+That takeover is recorded in HANDOFF.md; the changes are pushed to both branches after verification.
 
 ## Offline strategy
 - The service worker caches the app shell, fonts, samples, the model files and the wasm files.

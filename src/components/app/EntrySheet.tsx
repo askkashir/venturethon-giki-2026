@@ -1,5 +1,8 @@
 "use client";
 import { matchItem, parseWithCatalog } from "@/lib/catalog-match";
+import { saleMargin, type SaleCostSnapshot } from "@/lib/costing";
+import { normalizeLedgerItem } from "@/lib/parser";
+import { isLedgerStatement } from "@/lib/parser/safety";
 import type { Product } from "@/lib/store";
 import { useEffect, useId, useRef, useState } from "react";
 import { parsePosIntent } from "@/lib/pos/intent";
@@ -49,6 +52,9 @@ function fromEntry(e: Entry): Fields {
 const isCredit = (type: EntryType | null) => type === "credit_given" || type === "credit_received";
 /** One crore: above this a figure is almost surely a mishearing, so Save stays off. */
 const MAX_AMOUNT = 10_000_000;
+const numericInput = (text: string) => text
+  .replace(/[۰-۹٠-٩]/g, (digit) => String(digit.charCodeAt(0) - (digit >= "۰" ? 0x06f0 : 0x0660)))
+  .replace(/٫/g, ".").replace(/٬/g, ",");
 const toNumber = (s: string) => {
   const n = Number(s.replace(/[,\s]/g, ""));
   return Number.isFinite(n) && n > 0 && n <= MAX_AMOUNT ? n : null;
@@ -82,7 +88,7 @@ export function EntrySheet({
   entry?: Entry;
   prefill?: Partial<Fields>;
   source: NewEntry["source"];
-  onSave: (input: NewEntry) => void;
+  onSave: (input: NewEntry) => void | Promise<void>;
   onDelete?: () => void;
   onAgain?: () => void;
   /** Store refused the save (e.g. more sold than in stock); shown on the card. */
@@ -97,6 +103,8 @@ export function EntrySheet({
     entry ? fromEntry(entry) : parse ? fromParse(parse) : { ...EMPTY, ...prefill },
   );
   const [missing, setMissing] = useState<string[]>(parse?.missing ?? []);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const amountRef = useRef<HTMLInputElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const id = useId();
@@ -116,9 +124,9 @@ export function EntrySheet({
       setMissing([]);
       return;
     }
-    // A shop command ("black carpet ki price 1200 kar do") is not a sale: leave the form empty and offer "Send".
-    if (onCommand && isShopCommand(value)) {
-      setFields({ ...EMPTY, ...prefill });
+    // Questions and negations must not inherit a prefilled repayment type.
+    if (!isLedgerStatement(value) || (onCommand && isShopCommand(value))) {
+      setFields({ ...EMPTY });
       setMissing([]);
       return;
     }
@@ -130,32 +138,52 @@ export function EntrySheet({
   const set = (patch: Partial<Fields>) => setFields((f) => ({ ...f, ...patch }));
   const total = toNumber(fields.total);
   const qty = toNumber(fields.qty);
-  // Live stock check for catalog products: what is on the shelf and what is left after this entry.
+  const effectiveSource = entry?.source ?? source;
+  const realEntry = effectiveSource !== "sample";
   const product = products && fields.item.trim() ? matchItem(fields.item, products) : null;
+  const originalProduct = products && entry?.item ? matchItem(entry.item, products) : null;
+  const sameOriginalItem = !!entry?.item && normalizeLedgerItem(originalProduct?.item ?? entry.item) ===
+    normalizeLedgerItem(product?.item ?? fields.item);
+  // A saved sale keeps the cost known at that time, including an explicitly unknown cost.
+  const unitCost = entry?.type === "sale" && sameOriginalItem
+    ? (entry as Entry & SaleCostSnapshot).costBasis
+    : product?.cost;
+  const margin = fields.type === "sale" && realEntry && qty !== null && total !== null
+    ? saleMargin(unitCost, qty, total) : null;
+  const formatNumber = (value: number) => value.toLocaleString("en-PK", { maximumFractionDigits: 2 });
   const stockLine =
-    product && product.stockKnown !== false
+    realEntry && product && product.stockKnown !== false && (fields.type === "sale" || fields.type === "purchase")
       ? (() => {
-          const change = fields.type === "sale" ? -(qty ?? 0) : fields.type === "purchase" ? (qty ?? 0) : 0;
-          const after = change === 0 ? null : product.stock + change;
-          return { name: product.item, now: product.stock, after, short: after != null && after < 0 };
+          const originalQty = entry && sameOriginalItem && entry.source !== "sample" ? entry.qty ?? 0 : 0;
+          const oldChange = entry?.type === "sale" ? -originalQty : entry?.type === "purchase" ? originalQty : 0;
+          const change = fields.type === "sale" ? -(qty ?? 0) : (qty ?? 0);
+          const after = qty === null ? null : product.stock - oldChange + change;
+          return { name: product.item, now: product.stock, after, short: after != null && after < -1e-9 };
         })()
       : null;
-  const canSave = fields.type !== null && total !== null;
+  const canSave = fields.type !== null && total !== null && Number.isSafeInteger(total) &&
+    (!isCredit(fields.type) || fields.party.trim().length > 0) && !stockLine?.short;
 
-  const save = () => {
-    if (!canSave || fields.type === null || total === null) return;
-    const unitPrice = qty ? (fields.unitPrice ?? Math.round(total / qty)) : null;
-    onSave({
+  const save = async () => {
+    if (savingRef.current || !canSave || fields.type === null || total === null) return;
+    savingRef.current = true;
+    setSaving(true);
+    const unitPrice = qty ? total / qty : null;
+    try { await onSave({
       type: fields.type,
-      total: Math.round(total),
-      item: fields.item.trim() || null,
+      total,
+      item: realEntry && product && (fields.type === "sale" || fields.type === "purchase")
+        ? product.item : fields.item.trim() || null,
       qty,
       unit: fields.unit,
       unitPrice,
       party: fields.party.trim() || null,
       heardText: entry?.heardText ?? text.trim(),
       source: entry?.source ?? source,
-    });
+    }); } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
   const title = mode === "edit" ? t("editEntry", lang) : mode === "confirm" ? t("checkThis", lang) : t("typeInstead", lang);
@@ -169,7 +197,7 @@ export function EntrySheet({
         className="flex flex-col gap-4 pt-1"
         onSubmit={(e) => {
           e.preventDefault();
-          save();
+            void save();
         }}
       >
         {mode === "type" ? (
@@ -236,12 +264,12 @@ export function EntrySheet({
             inputMode="numeric"
             autoComplete="off"
             value={fields.total}
-            onChange={(e) => set({ total: e.target.value.replace(/[^\d,]/g, "") })}
+            onChange={(e) => set({ total: numericInput(e.target.value), unitPrice: null })}
             className="tabular h-14 rounded-2xl border border-line px-4 text-2xl font-extrabold outline-none focus:border-stamp"
             dir="ltr"
             lang="en"
           />
-          {fields.total && total === null && (
+          {fields.total && (total === null || !Number.isSafeInteger(total)) && (
             <p className="text-sm font-medium text-out" role="alert">
               {t("amountTooBig", lang)}
             </p>
@@ -287,7 +315,7 @@ export function EntrySheet({
               inputMode="decimal"
               autoComplete="off"
               value={fields.qty}
-              onChange={(e) => set({ qty: e.target.value.replace(/[^\d.]/g, ""), unitPrice: null })}
+              onChange={(e) => set({ qty: numericInput(e.target.value), unitPrice: null })}
               className="tabular h-12 min-w-0 rounded-2xl border border-line px-4 text-base outline-none focus:border-stamp"
               dir="ltr"
               lang="en"
@@ -300,6 +328,41 @@ export function EntrySheet({
             <p className="rounded-xl bg-surface px-3 py-2 text-sm tabular-nums text-muted" role="status">
               {qty} × Rs {(total / qty).toLocaleString("en-PK", { maximumFractionDigits: 2 })} = Rs {total.toLocaleString("en-PK")}
             </p>
+          )}
+          {margin && (
+            <div className="rounded-2xl border border-line bg-ground px-4 py-3 text-sm" aria-live="polite">
+              {margin.profit === null || margin.costTotal === null ? (
+                <p className="text-muted">{t("saleCostUnknown", lang)}</p>
+              ) : (
+                <>
+                  <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2">
+                    <dt className="text-muted">{t("saleCostTotal", lang)}</dt>
+                    <dd className="tabular text-end" dir="ltr">{t("currencyRs", lang)} {formatNumber(margin.costTotal)}</dd>
+                    <dt className="font-semibold">{t(margin.belowCost ? "saleLoss" : "saleGrossProfit", lang)}</dt>
+                    <dd className={`tabular text-end font-bold ${margin.belowCost ? "text-out" : "text-ink"}`} dir="ltr">
+                      {t("currencyRs", lang)} {formatNumber(margin.profit)}
+                    </dd>
+                    {margin.markupPercent !== null && (
+                      <>
+                        <dt className="text-muted">{t("markupOnCost", lang)}</dt>
+                        <dd className="tabular text-end" dir="ltr">{formatNumber(margin.markupPercent)}%</dd>
+                      </>
+                    )}
+                    {margin.marginPercent !== null && (
+                      <>
+                        <dt className="text-muted">{t("marginOnSales", lang)}</dt>
+                        <dd className="tabular text-end" dir="ltr">{formatNumber(margin.marginPercent)}%</dd>
+                      </>
+                    )}
+                  </dl>
+                  {margin.belowCost && (
+                    <p className="mt-3 border-t border-line pt-3 font-semibold text-out" role="alert">
+                      {t("saleBelowCost", lang)}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
           )}
           {stockLine && (
             <p className={`rounded-xl px-3 py-2 text-sm ${stockLine.short ? "border border-out bg-surface font-semibold text-out" : "bg-surface text-muted"}`} role="status">
@@ -325,10 +388,10 @@ export function EntrySheet({
           )}
           <button
             type="submit"
-            disabled={!canSave}
+            disabled={!canSave || saving}
             className="h-14 rounded-full bg-stamp text-lg font-bold text-white active:bg-stamp-deep disabled:bg-line disabled:text-muted"
           >
-            {mode === "edit" ? t("saveChanges", lang) : t("confirm", lang)}
+            {saving ? t("saving", lang) : mode === "edit" ? t("saveChanges", lang) : t("confirm", lang)}
           </button>
           {mode === "confirm" && onAgain && (
             <button type="button" onClick={onAgain} className="h-12 rounded-full border border-line text-base font-semibold active:bg-ground">

@@ -1,5 +1,25 @@
 # HANDOFF
 
+## Current — Codex UI takeover, 12 December
+
+Raja explicitly authorized Codex to take over the remaining UI while Claude was near its usage limit,
+superseding the earlier file ownership restriction for this work. Core commits 5a4b34f and 04d4f44 are included.
+
+Implemented: default markup setting and explicit selling-price suggestion; live sale cost/profit/loss and
+both percentages; below-cost warning with save allowed; decimal costs; atomic product edit plus weighted
+priced restock; open product forms follow live updates without overwriting dirty inputs; stale async reads
+are discarded. Product add refuses duplicate names; repeated sale submits are guarded.
+
+Browser verified at 360×640: cost400 +20% →480; sale500 →profit100 /25% on cost /20% margin;
+sale350 →loss50 and saved; 8 remaining at400 +8 delivered at200 →16 at300; concurrent tab changes
+preserve dirty price and refresh untouched stock; decimal cost300.5; saved sale retains original400 cost;
+Urdu expense/credit questions; RTL; offline reload and pricing-setting persistence. No page errors.
+
+Tests/build and final push details are recorded in docs/CORE-NOTES.md. Physical phone and real Urdu
+speaker/noise tests remain unverified. No new public deployment has been performed by Codex.
+
+The older sections below are historical and no longer describe the current implementation status.
+
 Short status for whoever picks this up next. Rules: `AGENTS.md`. Product: `docs/SPEC.md`.
 
 _Last updated: 12 Dec 2026, 03:50 PKT (Codex hit its usage limit; Claude owns everything until it resumes)_

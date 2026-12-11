@@ -1,7 +1,7 @@
 # Submission drafts
 
-Every claim here must be true of the app at submission time. Items marked **[CHECK]** depend
-on work still in progress (real speech, parser, offline). Confirm or cut them before submitting.
+The implemented app uses local speech recognition and deterministic POS commands. Verification and
+limitations are recorded in docs/CORE-NOTES.md. Public deployment and final submission remain separate steps.
 
 Live URL: `[LIVE URL: add after deploy]`   Repo: `[GITHUB URL: add when public]`
 
@@ -16,33 +16,32 @@ end of the week they cannot say how much they earned.
 - **Language and literacy:** they speak Urdu. Typing in a ledger app is slow or not possible
   for them. Bolta Khata takes speech in Urdu.
 - **Connectivity:** the speech model runs on the phone, so recording a sale needs no
-  internet after the first load. **[CHECK: depends on the speech worker and service worker]**
+  internet after the first load.
 - **Affordability:** a free web page. No install, no account, no subscription.
 - **Digital literacy:** one big button, one confirm card.
 
 ### Value (tested or estimated)
-- **Tested (laptop, speech test, Chrome on an 8-core Apple-silicon Mac):**
-  - The model is 32 MB; with the speech engine the one-time download is 47 MB.
-  - About 0.20 s to turn a 2.6 s clip into text.
-  - With the CPU slowed 6 times, about 1.7 s for the same clip.
-  - Numbers were heard right in 10 of 12 shop sentences. These were spoken by a computer voice,
-    not by real shopkeepers.
-- **Not tested:** memory on a 2-3 GB phone (the browser tab used about 1.8 GB on the Mac, so it
-  may not fit); real shopkeeper voices; noise; accents.
-- **Estimated or not measured yet:** seconds to record one sale by voice versus typing.
-  `[FILL IN: tested with a real shopkeeper, or label as an estimate, or cut this line]`
+- **Tested on an Apple-silicon Mac with production Chrome:** offline reload, model initialization,
+  actual inference of three synthetic WAVs, and saved catalog/pricing persistence with networking disabled.
+- Voice payload: 32,289,205 bytes of model/metadata plus 14,873,590 bytes of runtime, about 47.16 MB total.
+  Three synthetic samples took 309, 223 and 207 ms end to end in a normal run. A 4x page CPU setting gave
+  318, 229 and 223 ms, but it does not prove the worker itself was throttled. These are laptop timings.
+- Mobile-size browser workflow verified: a default markup suggestion, actual sale profit/loss percentages,
+  warned below-cost sales, weighted stock costs, cross-tab live updates, expenses and credit queries, and Urdu RTL.
+- **Not tested:** physical budget-phone memory/performance, real shopkeeper voices, noise or accents.
+  No real-speaker accuracy rate or time-saving estimate is claimed.
 
 ### How it works
 1. Hold the button and speak. The browser records 16 kHz audio.
 2. A Web Worker runs the Shruti Urdu speech model (ONNX, `onnxruntime-web`) on the phone and
-   returns Urdu text. **[CHECK: in progress]**
+   returns Urdu text.
 3. A rule-based parser turns the text into a ledger entry: type, item, quantity, amount, name.
    It understands Urdu number words ("paintaalees sau" is 4,500). It asks when the amount is
-   missing instead of guessing. **[CHECK: in progress]**
+   missing instead of guessing.
 4. A confirm card shows the result. The shopkeeper fixes anything wrong and taps "Theek hai".
 5. The entry is saved in IndexedDB on the phone. The report shows money in, money out, what is
    left, profit where a cost is known, and who owes credit.
-6. A service worker caches the app so it opens with no internet. **[CHECK: in progress]**
+6. A service worker caches the app so it opens with no internet.
 
 Nothing leaves the device. There is no server, no account and no API key. A "Clear my data"
 button wipes the ledger on shared phones.

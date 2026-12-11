@@ -17,12 +17,15 @@ export function useEntries(from = 0) {
 
   useEffect(() => {
     let alive = true;
-    const load = () =>
-      listEntries(from).then((list) => {
-        if (alive) setEntries(list);
-      });
-    load();
+    let generation = 0;
+    const load = () => {
+      const request = ++generation;
+      return listEntries(from).then((list) => {
+        if (alive && request === generation) setEntries(list);
+      }).catch(() => { /* Keep the last committed view; a later change/focus retries. */ });
+    };
     const off = subscribe(load);
+    void load();
     return () => {
       alive = false;
       off();

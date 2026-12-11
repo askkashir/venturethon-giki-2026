@@ -336,6 +336,49 @@ export async function setDefaultMarkupPercent(percent: number): Promise<void> {
   });
 }
 
+export interface ProductPatch {
+  createOnly?: boolean;
+  price?: number;
+  cost?: number;
+  stock?: number;
+  restock?: { qty: number; unitCost: number };
+}
+
+/** Save an edited product and priced delivery together, so retrying cannot duplicate half a save. */
+export async function saveProduct(item: string, patch: ProductPatch): Promise<Product> {
+  const id = productId(item);
+  if (!id) throw new Error("Enter a product name.");
+  if (patch.price !== undefined && (!Number.isSafeInteger(patch.price) || patch.price < 0 || patch.price > MAX_AMOUNT)) {
+    throw new Error("Enter a valid price in whole rupees, at most 1 crore.");
+  }
+  if (patch.cost !== undefined && (!Number.isFinite(patch.cost) || patch.cost < 0 || patch.cost > MAX_AMOUNT)) {
+    throw new Error("Enter a valid cost, at most 1 crore rupees.");
+  }
+  if (patch.stock !== undefined && (!Number.isFinite(patch.stock) || patch.stock < 0 || patch.stock > Number.MAX_SAFE_INTEGER)) {
+    throw new Error("Enter a valid stock count.");
+  }
+  const delivery = patch.restock;
+  if (delivery && (!Number.isFinite(delivery.qty) || delivery.qty <= 0 || delivery.qty > Number.MAX_SAFE_INTEGER ||
+      !Number.isFinite(delivery.unitCost) || delivery.unitCost < 0 || delivery.unitCost > MAX_AMOUNT ||
+      delivery.qty * delivery.unitCost > MAX_AMOUNT)) {
+    throw new Error("Enter a valid stock delivery, at most 1 crore rupees.");
+  }
+  return writeStock(async (transaction) => {
+    const products = transaction.objectStore("products");
+    const current = await products.get(id);
+    if (patch.createOnly && current) throw new Error("A product with this name already exists.");
+    let product = current ?? emptyProduct(id);
+    if (patch.price !== undefined) product = { ...product, price: patch.price };
+    if (patch.cost !== undefined) product = { ...product, cost: patch.cost };
+    if (patch.stock !== undefined) {
+      product = { ...product, stock: patch.stock, stockKnown: true, countedAtRevision: await nextInventoryRevision(transaction) };
+    }
+    if (delivery) product = withValuedDelta(product, delivery.qty, delivery.unitCost);
+    await products.put(product);
+    return publicProduct(product);
+  });
+}
+
 export async function addEntry(input: NewEntry, options: AddEntryOptions = {}): Promise<Entry> {
   const now = Date.now();
   const createdAt = Math.min(options.createdAt ?? now, now);

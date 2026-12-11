@@ -1,5 +1,21 @@
 # Core notes
 
+## Current — UI takeover completed
+
+Raja explicitly asked Codex to take over the remaining UI while Claude was near its limit. This supersedes the earlier core-only file restriction for this work. The previous UI requests below have now been implemented.
+
+- Products includes a default markup setting, saved on the device and kept live across tabs. A suggested selling price is applied only with its button, never by silently changing an existing price.
+- Sale cards recompute cost, gross profit/loss, percentage on cost, and margin on sales when amount/quantity changes. Below-cost sales show a visible warning and remain saveable. Saved sales use their original cost snapshot. Decimal and negative manual totals are refused rather than turning `350.5` into `3505`; Urdu digits are accepted.
+- Product forms accept decimal costs and priced deliveries, update untouched values live, preserve dirty fields, and save only changed fields. `saveProduct(item, ProductPatch)` commits price/cost/count/delivery together. `createOnly` refuses duplicate names. A failed form save cannot partially restock or overwrite a newer untouched price. Inventory-only restocks explicitly direct users to record a purchase **instead** if payment must also be included, avoiding duplicate stock.
+- Entry submit is guarded while saving. Missing credit names and insufficient stock are flagged. Hook request generations prevent older reads replacing newer committed views.
+- Documentation now reflects the implemented app rather than the original stub scaffold.
+
+Verification: TypeScript, all **262 tests**, and production build passed. Production Chrome at **360×640** passed default markup20/cost400/suggestion480, actual sale500/profit100/markup25%/margin20%, below-cost sale350/loss50 and save, overstock refusal, invalid manual totals and Urdu digits, remaining8 at400 plus new8 at200 giving stock16/cost300, simultaneous-tab updates preserving dirty price and refreshing untouched stock, decimal cost300.5, original cost400 when editing a prior sale, live profit recalculation, Urdu expenses/credit queries, Urdu RTL, and offline catalog/settings persistence. No page errors. Screenshots inspected at `/tmp/venturethon-browser/ui-loss.png` and `ui-urdu.png`; script/results in `ui-round3.mjs` and `ui-round3-results.json` in that directory.
+
+The final UI build was also rerun through the production offline speech proof: both-tab price/stock updates, offline reload, model initialization, all three sample cards (4500/15000/2300), and actual new-worker offline inference all passed. Final first-load JS measured 574234 raw bytes / 175903 gzip bytes using the same method documented below. Model files are unchanged. Physical phone and real-speaker accuracy remain unverified.
+
+Raja authorized pushing the finished integration to both `core` and `main`. The authenticated checkout is `/Users/hashir/Downloads/Hackathon/venturethon-giki-2026-upstream`. The updated static preview is `http://localhost:3101/app`; the older checkout's port3000 server was left alone. No manual public deployment was performed.
+
 ## Round 3 — current integration contract (12 December)
 
 Raja requested live product updates, weighted cost, default profit percentage, below-cost warnings, and expense/credit robustness. These additions supersede the earlier pause. The existing Shruti Urdu model and decoder stay unchanged; no LLM or cloud service is added.
