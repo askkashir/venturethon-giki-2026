@@ -11,9 +11,10 @@ const SIGN: Record<Entry["type"], { sign: string; tone: string }> = {
   credit_given: { sign: "", tone: "text-credit" },
 };
 
-function title(e: Entry, lang: Lang): string {
-  if (e.type === "credit_given" && e.party) return `${e.party} ${t("owesYou", lang)}`;
-  if (e.type === "credit_received" && e.party) return `${e.party} ${t("paidYouBack", lang)}`;
+function title(e: Entry, lang: Lang) {
+  if ((e.type === "credit_given" || e.type === "credit_received") && e.party) {
+    return <><bdi dir="auto" lang={URDU_SCRIPT.test(e.party) ? "ur" : "en"}>{e.party}</bdi>{" "}{t(e.type === "credit_given" ? "owesYou" : "paidYouBack", lang)}</>;
+  }
   const qty = e.qty ? `${e.qty}${e.unit ? ` ${e.unit}` : ""} ` : "";
   return `${t(e.type, lang)} ${qty}${e.item ?? ""}`.trim();
 }
@@ -41,7 +42,7 @@ export function EntryRow({
         className="flex min-h-16 w-full items-center gap-3 py-3 text-start active:bg-ground disabled:active:bg-transparent"
       >
       <div className="min-w-0 flex-1">
-        <p className="truncate text-base font-semibold" lang={lang}>
+        <p className="truncate text-base font-semibold" lang={lang} dir={lang === "ur" ? "rtl" : "ltr"}>
           {title(entry, lang)}
           {entry.source === "sample" && (
             <span className="ms-2 rounded bg-ground px-1.5 py-0.5 align-middle text-xs font-medium text-muted" lang={lang}>
@@ -54,7 +55,7 @@ export function EntryRow({
             {time}
           </span>
           {" · "}
-          <span lang={heardLang}>“{entry.heardText}”</span>
+          <bdi lang={heardLang} dir="auto">“{entry.heardText}”</bdi>
         </p>
       </div>
       {justSaved && (

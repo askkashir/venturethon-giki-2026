@@ -1,5 +1,11 @@
 # Core notes
 
+## Latest — mixed Urdu names in English replies
+
+English reply cards now explicitly use left-to-right paragraph direction instead of inferring direction from the first character. Urdu name runs are isolated with `bdi`, preserving the name without reversing the surrounding English sentence or amount. Credit row names and raw transcript quotes also use directional isolation. Urdu replies retain right-to-left paragraphs. No stored names or amounts changed.
+
+TypeScript, 277 tests and production build passed. Production Chrome at360×640 recorded `سنا` with3000 credit, checked its English reply direction/name isolation and Urdu reply direction, and the resulting screenshot was inspected. Script/screenshot: `/tmp/venturethon-browser/sana-format.mjs` and `sana-format.png`.
+
 ## Latest — Ahmed credit and gas bills
 
 Gas/gass/گیس now share category `gas` in both the parser and expense questions. A gas query filters gas entries, labels the answer as gas expenses, and excludes electricity/rent; the overall expense question still totals all expenses. Older Urdu bill labels and null categories with an explicit utility in their saved transcript are normalized on read without rewriting raw transcripts.

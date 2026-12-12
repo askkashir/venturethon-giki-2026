@@ -29,8 +29,10 @@ export function ReplyCard({
       className={`mb-2 flex flex-col gap-3 rounded-3xl border bg-surface p-4 ${tone}`}
     >
       <div className="flex items-start gap-3">
-        <p className="flex-1 text-lg font-semibold leading-snug text-ink" lang={lang} dir="auto">
-          {reply.message[lang]}
+        <p className="flex-1 text-lg font-semibold leading-snug text-ink" lang={lang} dir={lang === "ur" ? "rtl" : "ltr"}>
+          {lang === "en" ? reply.message.en.split(/([\p{Script=Arabic}\p{M}]+(?:[ \t]+[\p{Script=Arabic}\p{M}]+)*)/u).map((part, index) =>
+            /\p{Script=Arabic}/u.test(part) ? <bdi key={index} dir="rtl" lang="ur">{part}</bdi> : part,
+          ) : reply.message.ur}
         </p>
         <button
           type="button"
