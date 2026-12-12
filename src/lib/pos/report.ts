@@ -1,5 +1,5 @@
 import { costMap, creditBalances, summarizePeriod } from "../ledger";
-import { canonicalParty, normalizeLedgerItem } from "../parser";
+import { canonicalParty, expenseCategory, normalizeLedgerItem } from "../parser";
 import { getProduct, listEntries, listProducts } from "../store";
 import type { Entry } from "../types";
 import type { PosIntent } from "./intent";
@@ -27,13 +27,13 @@ function creditAnswer(entries: Entry[], spokenParty: string | null): PosMessage 
   const party = spokenParty && canonicalParty(spokenParty);
   const realCredit = entries.filter(({ type }) => type === "credit_given" || type === "credit_received");
   if (party) {
-    const matches = realCredit.filter((entry) => entry.party && nameKey(entry.party) === nameKey(party));
+    const matches = realCredit.filter((entry) => entry.party && nameKey(canonicalParty(entry.party)) === nameKey(party));
     if (matches.length === 0) return say(`No credit record for ${party}.`, `${party} کا ادھار درج نہیں ہے۔`);
     const owed = matches.reduce((sum, entry) => sum + (entry.type === "credit_given" ? entry.total : -entry.total), 0);
     return say(`${party}'s credit balance is Rs ${money(owed)}.`, `${party} کا بقایا ${money(owed)} روپے ہے۔`);
   }
 
-  const parties = realCredit.map((entry) => ({ ...entry, party: entry.party ? nameKey(entry.party) : null }));
+  const parties = realCredit.map((entry) => ({ ...entry, party: entry.party ? nameKey(canonicalParty(entry.party)) : null }));
   const owed = creditBalances(parties).reduce((sum, balance) => sum + Math.max(0, balance.owed), 0);
   return say(`Total outstanding credit is Rs ${money(owed)}.`, `کل بقایا ادھار ${money(owed)} روپے ہے۔`);
 }
@@ -56,7 +56,11 @@ export async function answerQuery(query: PosQuery): Promise<PosMessage> {
   const from = startOfPeriod(query.period);
   const item = query.item ? normalizeLedgerItem(query.item) : null;
   const matching = item
-    ? entries.filter((entry) => entry.item && normalizeLedgerItem(entry.item) === item)
+    ? entries.filter((entry) => {
+      const category = query.metric === "expenses" ? expenseCategory(entry.item ?? "") ??
+        (!entry.item ? expenseCategory(entry.heardText) : null) : null;
+      return category === item || (entry.item && normalizeLedgerItem(entry.item) === item);
+    })
     : entries;
   const summary = summarizePeriod(matching, from, Infinity, costMap(await listProducts()));
   const windowEn = { today: "Today", week: "This week", all: "All time" }[query.period];
@@ -88,5 +92,9 @@ export async function answerQuery(query: PosQuery): Promise<PosMessage> {
     money_out: [summary.moneyOut, "money out", "ادائیگیاں"],
   } as const;
   const [amount, labelEn, labelUr] = amounts[query.metric];
+  if (query.metric === "expenses" && item) {
+    const urCategory = {gas:"گیس",electricity:"بجلی",rent:"کرایہ"}[item] ?? item;
+    return say(`${windowEn} — ${item} expenses: Rs ${money(amount)}.`, `${windowUr} ${urCategory} کے اخراجات ${money(amount)} روپے ہیں۔`);
+  }
   return say(`${windowEn} — ${labelEn}: Rs ${money(amount)}.`, `${windowUr} کی ${labelUr} ${money(amount)} روپے ہے۔`);
 }

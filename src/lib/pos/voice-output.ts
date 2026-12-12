@@ -1,4 +1,4 @@
-/** Requires an offline Urdu voice. Returns true when the browser queues the response. */
+/** Requires a local voice in the selected language. Returns true when playback is queued. */
 export function speakPosResponse(text: string, lang: "ur" | "en"): boolean {
   const response = text.trim();
   if (!response || typeof window === "undefined" || typeof window.SpeechSynthesisUtterance !== "function") {
@@ -9,7 +9,6 @@ export function speakPosResponse(text: string, lang: "ur" | "en"): boolean {
     const synthesis = window.speechSynthesis;
     const localVoices = synthesis.getVoices().filter((voice) => voice.localService);
     const urduVoices = localVoices.filter((voice) => voice.lang.toLowerCase().split("-")[0] === "ur");
-    if (!urduVoices.length) return false;
 
     const voices = lang === "ur" ? urduVoices : localVoices.filter((voice) =>
       voice.lang.toLowerCase().split("-")[0] === "en",

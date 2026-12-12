@@ -28,6 +28,7 @@ const itemAliases: Array<[string, string[]]> = [
   ["crochet bag", ["crochet bag", "crochet bags", "کروشیہ بیگ", "کروشیا بیگ", "کروشیے بیگ", "کروشی بیگ"]],
   ["rent", ["rent", "kiraya", "keraya", "کرایہ"]],
   ["electricity", ["electricity", "bijli", "bijlee", "bijly", "بجلی"]],
+  ["gas", ["gas", "gass", "گیس"]],
   ["carpet", ["carpet", "carpets", "کارپٹ", "کارپٹس", "قالین"]],
   ["rice", ["rice", "chawal", "چاول"]],
   ["milk", ["milk", "doodh", "دودھ"]],
@@ -43,6 +44,14 @@ export function canonicalParty(text: string): string {
 
 const canonicalItems = new Map(itemAliases.flatMap(([item, aliases]) =>
   aliases.map((alias) => [normalizeWord(alias), item] as const)));
+
+/** Utility categories are shared by recording and questions, including older full bill labels. */
+export function expenseCategory(text: string): string | null {
+  const words = normalizeWord(text).match(/[\p{L}\p{M}]+/gu) ?? [];
+  const categories = new Set(["gas", "electricity", "rent"]);
+  const found = new Set(words.map((word) => canonicalItems.get(word)).filter((item) => item && categories.has(item)));
+  return found.size === 1 ? [...found][0]! : null;
+}
 
 /** Canonicalizes a complete product name while preserving descriptive words. */
 export function normalizeLedgerItem(text: string): string {
@@ -97,13 +106,13 @@ function getParty(words: string[], spans: NumberSpan[]): string | null {
 
 function getItem(words: string[], spans: NumberSpan[], type: EntryType | null): string | null {
   if (type === "credit_given" || type === "credit_received") return null;
+  if (type === "expense") return expenseCategory(words.join(" "));
   const phrase = ` ${words.join(" ")} `;
   for (const [item, aliases] of itemAliases) {
     if (aliases.some((alias) => phrase.includes(` ${normalizeWord(alias)} `))) return item;
   }
   // Shruti sometimes writes the spoken "suit" as سود in the sale demo.
   if (type === "sale" && words.includes("سود")) return "suit";
-  if (type === "expense") return null;
   const candidates = words.filter((word, index) => !isFiller(word) &&
     !spans.some((span) => span.start <= index && index < span.end) && /\p{L}/u.test(word));
   return type || spans.length > 0 ? candidates.join(" ") || null : null;

@@ -1,5 +1,15 @@
 # Core notes
 
+## Latest — Ahmed credit and gas bills
+
+Gas/gass/گیس now share category `gas` in both the parser and expense questions. A gas query filters gas entries, labels the answer as gas expenses, and excludes electricity/rent; the overall expense question still totals all expenses. Older Urdu bill labels and null categories with an explicit utility in their saved transcript are normalized on read without rewriting raw transcripts.
+
+Ahmed/Ahmad/احمد are matched consistently on save, edit, read, credit balances and queries, including legacy Urdu names. The exact mixed sentence `Ahmed ko ایک ہزار پہ ادھار دیا` already parsed correctly before this change; tests lock it and the Urdu/Roman variants to Ahmed +1000 credit. No inferred correction is made when speech actually omits or mishears a name.
+
+English local read-aloud no longer incorrectly requires an installed Urdu voice. Urdu read-aloud still needs a local Urdu voice. The speech model remains unchanged.
+
+TypeScript, 277 tests and production build passed. Mobile-size production Chrome verified gas500 alongside electricity2000, a gas-only500 answer, the exact mixed Ahmed sentence/card/save, and the Urdu Ahmed credit query returning1000. Tests cover legacy names/categories and the English-voice fallback. Live-speaker microphone accuracy was not measured. Browser script: `/tmp/venturethon-browser/gas-credit.mjs`.
+
 ## Latest correction — apply percentage and close settings
 
 Raja requested saving the default percentage to change existing selling prices, replacing the previous suggestion-only behavior. `setDefaultMarkupPercent` now atomically saves the setting and reprices every product with a known cost using cost × (1 + percentage/100), rounded to whole rupees. Unknown costs are skipped. If any resulting price exceeds the limit the entire transaction rolls back. Stock, costs and historical sale snapshots are unchanged.

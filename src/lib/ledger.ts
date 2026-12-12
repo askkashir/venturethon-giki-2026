@@ -1,4 +1,5 @@
 import type { SaleCostSnapshot } from "./costing";
+import { canonicalParty } from "./parser";
 import type { CreditBalance, DaySummary, Entry, ItemProfit, WeekReport } from "./types";
 
 const dayKey = (date: Date) =>
@@ -101,10 +102,11 @@ export function creditBalances(entries: Entry[]): CreditBalance[] {
   const map = new Map<string, CreditBalance>();
   for (const entry of entries) {
     if (!entry.party || (entry.type !== "credit_given" && entry.type !== "credit_received")) continue;
-    const balance = map.get(entry.party) ?? { party: entry.party, owed: 0, lastAt: entry.createdAt };
+    const party = canonicalParty(entry.party);
+    const balance = map.get(party) ?? { party, owed: 0, lastAt: entry.createdAt };
     balance.owed += entry.type === "credit_given" ? entry.total : -entry.total;
     balance.lastAt = Math.max(balance.lastAt, entry.createdAt);
-    map.set(entry.party, balance);
+    map.set(party, balance);
   }
   return [...map.values()].filter((balance) => balance.owed !== 0).sort((a, b) => b.owed - a.owed);
 }

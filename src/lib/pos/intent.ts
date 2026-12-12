@@ -1,4 +1,4 @@
-import { normalizeLedgerItem, parseUtterance } from "../parser";
+import { expenseCategory as readExpenseCategory, normalizeLedgerItem, parseUtterance } from "../parser";
 import { findNumbers, normalizeWord, type NumberSpan } from "../parser/numbers";
 import type { ParseResult } from "../types";
 
@@ -184,7 +184,7 @@ function query(words: string[], spans: NumberSpan[]): Intent {
   const topic = reportMetrics.find(([report]) => report === metric)?.[1];
   const productQuery = metric === "price" || metric === "stock" || metric === "sales";
   const expenseCategory = metric === "expenses"
-    ? words.find((word) => /^(bijli|bijlee|bijly|electricity|بجلی|kiraya|keraya|rent|کرایہ)$/.test(word))
+    ? readExpenseCategory(words.join(" "))
     : undefined;
   const item = expenseCategory ? normalizeLedgerItem(expenseCategory)
     : productQuery && topic ? readProduct(words, spans, [topic, queryFiller, questions, moneyWords, quantityUnits]) : null;

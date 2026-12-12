@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from "idb";
-import { normalizeLedgerItem } from "./parser";
+import { canonicalParty, expenseCategory, normalizeLedgerItem } from "./parser";
 import { MAX_AMOUNT, priceFromMarkup, type SaleCostSnapshot } from "./costing";
 import type { AddEntryOptions, Entry, NewEntry } from "./types";
 
@@ -389,6 +389,7 @@ export async function addEntry(input: NewEntry, options: AddEntryOptions = {}): 
   if (!Number.isFinite(createdAt)) throw new Error("Enter a valid entry date.");
   validateEntry(input);
   const entry: Entry & SaleCostSnapshot = { ...input, id: crypto.randomUUID(), createdAt };
+  if (entry.party && (entry.type === "credit_given" || entry.type === "credit_received")) entry.party = canonicalParty(entry.party);
   return writeStock(async (transaction) => {
     if (entry.source !== "sample") {
       await snapshotSaleCost(transaction, entry);
@@ -407,6 +408,7 @@ export async function updateEntry(id: string, patch: Partial<NewEntry>): Promise
     const current = await entries.get(id);
     if (!current) throw new Error(`Entry ${id} not found`);
     const updated: Entry & SaleCostSnapshot = { ...current, ...patch, id: current.id, createdAt: current.createdAt };
+    if (updated.party && (updated.type === "credit_given" || updated.type === "credit_received")) updated.party = canonicalParty(updated.party);
     validateEntry(updated);
     // Price/quantity corrections keep the original cost. Moving a sale to a new product takes that product's cost.
     if (updated.type === "sale" && updated.source !== "sample" &&
@@ -446,7 +448,16 @@ export async function listEntries(from = 0, to = Number.MAX_SAFE_INTEGER): Promi
   if (!(from < to)) return [];
   const db = await database();
   const entries = await db.getAllFromIndex("entries", "createdAt", IDBKeyRange.bound(from, to, false, true));
-  return entries.reverse();
+  return entries.reverse().map((entry) => {
+    if (entry.party && (entry.type === "credit_given" || entry.type === "credit_received")) {
+      return { ...entry, party: canonicalParty(entry.party) };
+    }
+    if (entry.type === "expense") {
+      const category = expenseCategory(entry.item ?? "") ?? (!entry.item ? expenseCategory(entry.heardText) : null);
+      if (category) return { ...entry, item: category };
+    }
+    return entry;
+  });
 }
 
 /** "Clear my data" for shared phones: deletes ledger and catalog data on this device. */
