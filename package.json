@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node scripts/build-speech-worker.mjs && next dev",
+    "build": "node scripts/build-speech-worker.mjs && next build",
     "start": "npx serve out",
     "test": "vitest run",
     "test:watch": "vitest"
@@ -27,6 +27,7 @@
     "fake-indexeddb": "^6.2.9",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   }
 }

@@ -29,7 +29,7 @@ function resetWorker(error: Error): void {
 
 function getWorker(): Worker {
   if (worker) return worker;
-  const instance = new Worker(new URL("./worker-entry.mjs", import.meta.url), { type: "module" });
+  const instance = new Worker("/workers/speech.worker.js", { type: "module" });
   instance.addEventListener("message", ({ data }: MessageEvent<SpeechResponse>) => {
     if (worker !== instance) return;
     const handler = requests.get(data.id);

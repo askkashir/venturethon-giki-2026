@@ -162,10 +162,18 @@ export function Showcase() {
       {/* Top bar */}
       <header className="sticky top-0 z-20 border-b border-line bg-ground/95">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
-          <span className="flex items-baseline gap-3">
+          <span className="flex items-center gap-3">
+            <svg aria-hidden="true" width="28" height="28" viewBox="0 0 32 32" className="shrink-0 self-center">
+              <rect width="32" height="32" rx="7" fill="#5a3ea1" />
+              <rect x="8" y="9" width="16" height="2.6" rx="1.3" fill="#f4f3ef" />
+              <rect x="8" y="14.7" width="11" height="2.6" rx="1.3" fill="#f4f3ef" />
+              <rect x="8" y="20.4" width="14" height="2.6" rx="1.3" fill="#f4f3ef" />
+            </svg>
+            <span className="flex items-baseline gap-3">
             <span className="text-lg font-bold tracking-tight">{S.name}</span>
             <span lang="ur" className="hidden text-base text-muted sm:inline" style={{ lineHeight: 1.6 }}>
               {S.nameUr}
+            </span>
             </span>
           </span>
           <AppLink className="min-h-11 px-5 text-sm" />

@@ -38,3 +38,5 @@ test-audio/
 # impeccable design scratch (mock sketches and screenshots)
 .impeccable/mocks/
 .impeccable/review/
+.env*
+public/workers/
