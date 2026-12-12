@@ -61,9 +61,9 @@ export const showcase = {
   offline: {
     kicker: "Works offline",
     title: "Airplane mode is a normal day, not an error.",
-    body: "The speech model downloads once and is kept on the phone. After that, every entry is understood and saved with no signal at all.",
+    body: "The speech model and its runtime download once and are kept on the phone. After that, every entry is understood and saved with no signal at all.",
     stats: [
-      { value: 32, suffix: " MB", label: "speech model, downloaded once" },
+      { value: 47.16, suffix: " MB", decimals: 2, label: "voice download: model + runtime, once" },
       { value: 0.2, suffix: " s", decimals: 1, label: "to understand a short sentence on a laptop" },
       { value: 1.7, suffix: " s", decimals: 1, label: "the same sentence with the CPU slowed 6×, like a budget phone" },
       { value: 10, suffix: " of 12", label: "test shop sentences with the numbers heard right" },
